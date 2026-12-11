@@ -6,10 +6,9 @@
  * build). Video, inputs and timing follow pi-VAntAGE's Scramble driver as
  * used for Exile; the two AY-3-8910 sound chips are emulated here.
  *
- * Part of pi-VAntAGE (Raspberry Pi port by TomServo, 2026), so under the
- * VAntAGE licence like the emulator: free for non-commercial use, source must
- * accompany derived works (see VANTAGE.DOC). The Exile ROM set it runs is a
- * separate work under the GNU GPL, version 3 or later (see COPYING).
+ * Exile is free software under the GNU GPL, version 3 or later. cz80.c and
+ * the pi-VAntAGE driver behaviour it follows are under the VAntAGE licence
+ * (free for non-commercial use, source must accompany derived works).
  */
 #include <stdint.h>
 #include <string.h>
@@ -111,18 +110,36 @@ static inline void ay_tick(AY *a)
         }
     }
 }
-static inline float ay_out(AY *a)
+/* Konami's switchable RC filters, one per channel (set by sound CPU writes to
+   0x9000-0x9fff), as pi-VAntAGE models them: R = 1k || 5.1k, C = 0.22 uF
+   and/or 0.047 uF; k is the one-pole coefficient at the AY tick rate */
+static float fltk[2][3] = {{1, 1, 1}, {1, 1, 1}}, flt[2][3];
+static void set_filter(int chip, int ch, int capsel)
 {
+    double C = 0, Req = 1000.0 * 5100.0 / (1000.0 + 5100.0), x;
+    if (capsel & 1) C += 0.220e-6;
+    if (capsel & 2) C += 0.047e-6;
+    if (C <= 0) { fltk[chip][ch] = 1; return; }
+    x = 1.0 / (Req * C * (1789750.0 / 8.0));
+    /* 1 - exp(-x), with a series good to well under 1% for these small x */
+    fltk[chip][ch] = (float)(x - x * x / 2 + x * x * x / 6 - x * x * x * x / 24);
+}
+static inline float ay_out(int n)
+{
+    AY *a = &ay[n];
     float s = 0;
     int c;
     for (c = 0; c < 3; c++) {
         int mix = a->reg[7] >> c;
         int t = (mix & 1) || a->tout[c];
         int nz = (mix & 8) || a->nout;
+        float v = 0;
         if (t && nz) {
-            int v = a->reg[8 + c];
-            s += (v & 16) ? ayvol[ay_env_vol(a)] : ayvol[v & 15];
+            int r = a->reg[8 + c];
+            v = (r & 16) ? ayvol[ay_env_vol(a)] : ayvol[r & 15];
         }
+        flt[n][c] += fltk[n][c] * (v - flt[n][c]);
+        s += flt[n][c];
     }
     return s;
 }
@@ -138,7 +155,7 @@ static void render_audio(int nsamp)
         while (ay[0].frac >= 1.0) {
             ay[0].frac -= 1.0;
             ay_tick(&ay[0]); ay_tick(&ay[1]);
-            acc += ay_out(&ay[0]) + ay_out(&ay[1]); k++;
+            acc += ay_out(0) + ay_out(1); k++;
         }
         {
             float s = k ? acc / k : 0;
@@ -154,6 +171,12 @@ static void render_audio(int nsamp)
 
 /* ---------------- memory and I/O handlers ---------------- */
 static void romwrite(UINT32 a, UINT8 v, struct MemoryWriteByte *m) { (void)a; (void)v; (void)m; }
+static void filt_w(UINT32 a, UINT8 v, struct MemoryWriteByte *m)
+{
+    int i; (void)v; (void)m;
+    a &= 0xfff;     /* two address bits per channel: the first AY's A-C, then the second's */
+    for (i = 0; i < 6; i++) set_filter(i / 3, i % 3, (a >> (i * 2)) & 3);
+}
 static void sndcmd_w(UINT32 a, UINT8 v, struct MemoryWriteByte *m) { (void)a; (void)m; sndlatch = v; mainmem[0x8200] = v; }
 static void sndirq_w(UINT32 a, UINT8 v, struct MemoryWriteByte *m)
 {
@@ -174,6 +197,7 @@ static struct MemoryReadByte mainR[] = {
     {(UINT32)0xffffffff, (UINT32)0xffffffff, 0, 0}};
 static struct MemoryWriteByte sndW[] = {
     {0x0000, 0x1fff, romwrite, 0},
+    {0x9000, 0x9fff, filt_w, 0},
     {(UINT32)0xffffffff, (UINT32)0xffffffff, 0, 0}};
 static struct MemoryReadByte sndR[] = {{(UINT32)0xffffffff, (UINT32)0xffffffff, 0, 0}};
 static void p10(UINT16 p, UINT8 v, struct z80PortWrite *w) { (void)p; (void)w; ay[1].addr = v; }
@@ -310,6 +334,7 @@ void ex_reset(void)
     memset(sndmem + 0x2000, 0, 0xe000);
     memset(ay, 0, sizeof ay);
     ay[0].rng = ay[1].rng = 1;
+    { int i, c; for (i = 0; i < 2; i++) for (c = 0; c < 3; c++) { fltk[i][c] = 1; flt[i][c] = 0; } }
     noints = lastirq = 0; framecount = 0; starsblink = 0; blinkcount = 0; sndcycles = 0;
     makepal();
     precalcstars();

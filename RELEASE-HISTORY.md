@@ -54,7 +54,7 @@ Sixty-two releases of the Raspberry Pi port of VAntAGE 1.13p1 (Brian Lewis's emu
 | 1.13p1r60 | 11 Dec 2026, 13:40 | vantage-pi-1.13p1r60.zip | Exile: Keith's pick goes off, destroying the fighters swarming it; faster fighters |
 | 1.13p1r61 | 11 Dec 2026, 14:00 | vantage-pi-1.13p1r61.zip | Exile: the Hurricane is a spinning hurricane seen from above; Keith is a guitar, Mick a microphone |
 | 1.13p1r62 | 11 Dec 2026, 14:15 | vantage-pi-1.13p1r62.zip | Exile released under GPL-3.0-or-later; copyright line on its title page |
-| 0.1 | 11 Dec 2026, 15:50 | vantage-pi-0.1.zip | First numbered release, on GitHub: new ships for Keith and Mick, roomier text, Exile in a web browser |
+| 0.1 | 11 Dec 2026, 16:25 | vantage-pi-0.1.zip | First numbered release, on GitHub: new ships for Keith and Mick, roomier text, softer sound, Exile in a web browser |
 | 1.13p1r16 | 29 Nov 2026, 16:10 | vantage-pi-1.13p1r16.zip | Joystick configuration screen (global buttons for menu and games); port credit |
 | 1.13p1r15 | 29 Nov 2026, 15:45 | vantage-pi-1.13p1r15.zip | High scores kept between sessions; Ready to play lists only verified games |
 | 1.13p1r14 | 29 Nov 2026, 15:30 | vantage-pi-1.13p1r14.zip | Scanline strength 25–100% (even lines), menu screensaver |
@@ -1347,6 +1347,11 @@ pi-VAntAGE 0.1 is the first numbered release, published on GitHub at github.com/
   - **Messages and act titles** in play and in the intermissions (WAVE 1 / THEY ARE COMING, ACT 2 / THE PICK and the rest): the second line moved from row 7 to row 8.
   - **Title page:** CROSSFIRE / HURRICANE / CANNOT DIE are on every other row, with the Hurricane centred beside them.
   - **The Top 10 table** keeps one row per entry, as there isn't room for ten spaced entries between the logo and PRESS START.
+- **Softer, cleaner sound:**
+  - **Pews:** every shot is now a smooth "pewwww" that slides down in three stages, slowing as it falls, instead of a harsh high chirp. Keith's runs from about 1.4 kHz to 350 Hz in 0.3 s; Mick's, heavier, from about 900 Hz to 200 Hz in 0.45 s. The attract-mode volleys use the same shape.
+  - **Filters:** the sound program switches on the Scramble board's RC filters, 0.047 µF on all six channels (about a 4 kHz low-pass).
+  - **Explosions:** slightly quieter, and the grenade's tink off the Hurricane is softer.
+  - **Measured** on the emulator's output over 11 seconds of play: sound above 2 kHz fell from 11.4% to 3.4% of the total, above 4 kHz from 2.2% to 0.6%.
 - **Browser version:** `web/exile.html`, one self-contained page that plays the 0.1 ROM set in any modern browser, online or off, with keyboard, gamepad and touch controls. It runs a Scramble-type board compiled to WebAssembly around pi-VAntAGE's Z80 core; checked frame by frame against the emulator, it matched pixel for pixel over two minutes of attract mode (apart from 6 pixels in one frame) and 46 seconds of scripted play.
 - **Menu screenshot:** retaken with the new ships and spacing.
 - **Published:** the README, this history, the full source, Exile's ROM set and the browser version.
@@ -1355,7 +1360,7 @@ Checked on the VAntAGE emulator: the title page, play and the intermissions. Reb
 
 **Unchanged**
 
-- **Gameplay, sound and scoring.**
+- **Gameplay and scoring.**
 - **The prebuilt binaries:** r61's, with only the release name changed.
 
 ## 1.13p1r62 – Exile under the GNU GPL

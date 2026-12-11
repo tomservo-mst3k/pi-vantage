@@ -85,7 +85,8 @@ in0:    ld a,c
         inc c
         djnz in0
         call wmix
-        ei
+        ld (0x9aaa),a           ; 0.1: Konami's RC filters, 0.047 uF on all six channels
+        ei                      ; (about a 4 kHz low-pass) to take the edge off
 
 loop:   ld a,(QR)
         ld b,a
@@ -431,17 +432,23 @@ efftab: defb 0,0,0,0
         defb 0,0,0,0
         defb 0,0,0,0
 
-e_throw: defb 14                ; r52: Mick's grenade - a heavier, lower, longer pew
-        defw 0x0050,0x0016
-        defb 0xf0,-0x11,0
+e_throw: defb 8                 ; 0.1: Mick's grenade - a heavier, lower, longer "pewwww"
+        defw 0x007c,0x0008
+        defb 0xc0,-5,0
+        defb 8
+        defw 0x00bc,0x0010
+        defb 0x98,-5,0
+        defb 10
+        defw 0x013c,0x001a
+        defb 0x70,-7,0
         defb 0
-e_boom: defb 30
+e_boom: defb 30                 ; 0.1: a little softer
         defw 0x0500,0x0018
-        defb 0xf0,-0x08,0x80|28
+        defb 0xd0,-0x07,0x80|28
         defb 0
-e_hit:  defb 55
+e_hit:  defb 55                 ; 0.1: a little softer
         defw 0x0300,0x0020
-        defb 0xf0,-0x04,0x80|31
+        defb 0xd0,-0x04,0x80|31
         defb 0
 e_pick: defb 36
         defw 0x03f8,0x0002
@@ -501,8 +508,8 @@ e_start: defb 8
         defb 0xb0,-0x08,0
         defb 0
 e_tink: defb 6
-        defw 0x0040,0
-        defb 0x90,-0x18,0
+        defw 0x0050,0
+        defb 0x80,-0x12,0
         defb 0
 e_dive: defb 20
         defw 0x0200,-0x0014
@@ -521,22 +528,28 @@ e_life: defb 6
         defw 0x006b,0
         defb 0xc0,-0x0c,0
         defb 0
-e_blast: defb 20
+e_blast: defb 20                ; 0.1: a little softer
         defw 0x0400,0x0020
-        defb 0xc0,-0x09,0x80|26
+        defb 0xb0,-0x08,0x80|26
         defb 0
-e_chomp: defb 10
+e_chomp: defb 10                ; 0.1: a little softer
         defw 0x0600,0
-        defb 0xd0,-0x14,0x80|30
+        defb 0xb0,-0x12,0x80|30
         defb 0
 e_blip: defb 3
         defw 0x0080,0
         defb 0x80,-0x20,0
         defb 0
 
-e_throwk: defb 9                ; r52: Keith's grenade - a light, high, quick pew
-        defw 0x0024,0x000c
-        defb 0xb0,-0x13,0
+e_throwk: defb 6                ; 0.1: Keith's grenade - a light "pewww", sliding down in three stages
+        defw 0x0050,0x0006
+        defb 0xc0,-6,0
+        defb 6
+        defw 0x0074,0x000a
+        defb 0x9c,-6,0
+        defb 7
+        defw 0x00b0,0x0018
+        defb 0x78,-10,0
         defb 0
 
 ; ---- music (r42): original riffs, AY envelope plucks on AY #0 ----
@@ -698,33 +711,63 @@ m_life_2:
 m_life: defw m_life_0,m_life_1,m_life_2
 ; ---- attract sounds (r51): Galaxian-style "pew pew" shots ----
 m_theme_0:
-        defb 11
-        defw 0x0030,0x0010
-        defb 0xe0,-20,0
+        defb 4
+        defw 0x0050,0x0006
+        defb 0xd0,-6,0
+        defb 4
+        defw 0x0068,0x000c
+        defb 0xb8,-8,0
+        defb 6
+        defw 0x0098,0x001a
+        defb 0x98,-12,0
         defb 5
         defw 0x0001,0x0000
         defb 0x00,0,0
-        defb 11
-        defw 0x0030,0x0010
-        defb 0xe0,-20,0
+        defb 4
+        defw 0x0050,0x0006
+        defb 0xd0,-6,0
+        defb 4
+        defw 0x0068,0x000c
+        defb 0xb8,-8,0
+        defb 6
+        defw 0x0098,0x001a
+        defb 0x98,-12,0
         defb 38
         defw 0x0001,0x0000
         defb 0x00,0,0
-        defb 11
-        defw 0x0030,0x0010
-        defb 0xe0,-20,0
+        defb 4
+        defw 0x0050,0x0006
+        defb 0xd0,-6,0
+        defb 4
+        defw 0x0068,0x000c
+        defb 0xb8,-8,0
+        defb 6
+        defw 0x0098,0x001a
+        defb 0x98,-12,0
         defb 3
         defw 0x0001,0x0000
         defb 0x00,0,0
-        defb 11
-        defw 0x0030,0x0010
-        defb 0xe0,-20,0
+        defb 4
+        defw 0x0050,0x0006
+        defb 0xd0,-6,0
+        defb 4
+        defw 0x0068,0x000c
+        defb 0xb8,-8,0
+        defb 6
+        defw 0x0098,0x001a
+        defb 0x98,-12,0
         defb 3
         defw 0x0001,0x0000
         defb 0x00,0,0
-        defb 11
-        defw 0x0030,0x0010
-        defb 0xe0,-20,0
+        defb 4
+        defw 0x0050,0x0006
+        defb 0xd0,-6,0
+        defb 4
+        defw 0x0068,0x000c
+        defb 0xb8,-8,0
+        defb 6
+        defw 0x0098,0x001a
+        defb 0x98,-12,0
         defb 0
 m_theme_1:
         defb 0
@@ -732,21 +775,39 @@ m_theme_2:
         defb 0
 m_theme: defw m_theme_0,m_theme_1,m_theme_2
 m_chime_0:
-        defb 11
-        defw 0x0028,0x000e
-        defb 0xe0,-20,0
+        defb 4
+        defw 0x0050,0x0006
+        defb 0xd0,-6,0
+        defb 4
+        defw 0x0068,0x000c
+        defb 0xb8,-8,0
+        defb 6
+        defw 0x0098,0x001a
+        defb 0x98,-12,0
         defb 4
         defw 0x0001,0x0000
         defb 0x00,0,0
-        defb 11
-        defw 0x0028,0x000e
-        defb 0xe0,-20,0
+        defb 4
+        defw 0x0050,0x0006
+        defb 0xd0,-6,0
+        defb 4
+        defw 0x0068,0x000c
+        defb 0xb8,-8,0
+        defb 6
+        defw 0x0098,0x001a
+        defb 0x98,-12,0
         defb 20
         defw 0x0001,0x0000
         defb 0x00,0,0
-        defb 11
-        defw 0x0030,0x0010
-        defb 0xa0,-14,0
+        defb 4
+        defw 0x0050,0x0006
+        defb 0xa0,-5,0
+        defb 4
+        defw 0x0068,0x000c
+        defb 0x8c,-6,0
+        defb 6
+        defw 0x0098,0x001a
+        defb 0x74,-10,0
         defb 0
 m_chime_1:
         defb 0

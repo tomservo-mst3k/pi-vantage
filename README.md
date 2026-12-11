@@ -374,7 +374,7 @@ Keith and Mick, two fighters pointing down the screen, fly at the top. Keith's i
   - **The Pick** (Acts 2, 5, 8 ...): three fighters forget the chase to swarm a dropped pick.
   - **Crossfire Hurricane** (Acts 3, 6, 9 ...): it hunts them across the screen.
   - **Skipping:** any button skips an act after its first second.
-- **Attract mode:** the title page, the top-10 table and one of the intermissions take turns. Every 7th time through, starting with the first, the attract mode plays its sounds: a volley of Galaxian-style "pew pew" shots (falling square-wave chirps) on the title page, another on the table, and the intermission's effects. *Attract sound* in the game menu turns them off altogether. In play, throws use the same kind of pew: a light, high one for Keith and a heavier, lower one for Mick. `source/exile/pew_preview.py` renders them all to a WAV.
+- **Attract mode:** the title page, the top-10 table and one of the intermissions take turns. Every 7th time through, starting with the first, the attract mode plays its sounds: a volley of "pewwww" shots (tones sliding smoothly down, like Space Invaders) on the title page, another on the table, and the intermission's effects. *Attract sound* in the game menu turns them off altogether. In play, throws use the same kind of pew: a light, high one for Keith and a heavier, lower one for Mick. `source/exile/pew_preview.py` renders them all to a WAV.
 - **Jingles:** short power-chord stabs at the start and end of a wave and for an extra ship, on the second sound chip so they never cut off the effects. `source/exile/render_preview.py` renders them to a WAV.
 
 **Scoring**
