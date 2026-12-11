@@ -1,10 +1,10 @@
-# VAntAGE for Raspberry Pi – Release History (r1 to r61)
+# VAntAGE for Raspberry Pi – Release History (r1 to 0.1)
 
 Nov 29, 2026 · @KR
 
 ## Overview
 
-Sixty-one releases of the Raspberry Pi port of VAntAGE 1.13p1 (Brian Lewis's emulator, as updated by a later contributor) were delivered between 28 November and 11 December 2026. r1 was the complete port. r2 to r37 fixed speed, smoothness, display and gamepad issues found while testing on a Pi Zero, redesigned the game menu, made its screenshots much faster to get, and rebuilt the sound for quality. r38 added Exile, an original game written for the port on Scramble hardware, r39 an attract-sound switch for every game, r40 Exile's escape tunnel, new controls and power-chord music, r41 an easier start and a new attract riff, r42 cleaner music, r43 guitar picks that draw a swarm, r44 a shorter README, r45 grenade and pick fixes, r46 an earlier Crossfire Hurricane, r47 grenades on a quick tap, r48 a new Exile logo, r49 a faster grenade for Keith, r50 a gentler difficulty curve after wave 3, r51 "pew pew" attract sounds, r52 pews for Keith's and Mick's throws, r53 intermissions, r54 a whirlwind for the Crossfire Hurricane, r55 attract sounds every 7th round, r56 Exile on the Ready to play tab, r57 more enemy fire and an impatient Crossfire Hurricane, r58 an earlier Hurricane and numbered acts, r59 the Hurricane's timing settled at 20 to 15 seconds, r60 an exploding guitar pick and faster fighters, and r61 a spinning hurricane, a guitar and a microphone.
+Sixty-one releases of the Raspberry Pi port of VAntAGE 1.13p1 (Brian Lewis's emulator, as updated by a later contributor) were delivered between 28 November and 11 December 2026. r1 was the complete port. r2 to r37 fixed speed, smoothness, display and gamepad issues found while testing on a Pi Zero, redesigned the game menu, made its screenshots much faster to get, and rebuilt the sound for quality. r38 added Exile, an original game written for the port on Scramble hardware, r39 an attract-sound switch for every game, r40 Exile's escape tunnel, new controls and power-chord music, r41 an easier start and a new attract riff, r42 cleaner music, r43 guitar picks that draw a swarm, r44 a shorter README, r45 grenade and pick fixes, r46 an earlier Crossfire Hurricane, r47 grenades on a quick tap, r48 a new Exile logo, r49 a faster grenade for Keith, r50 a gentler difficulty curve after wave 3, r51 "pew pew" attract sounds, r52 pews for Keith's and Mick's throws, r53 intermissions, r54 a whirlwind for the Crossfire Hurricane, r55 attract sounds every 7th round, r56 Exile on the Ready to play tab, r57 more enemy fire and an impatient Crossfire Hurricane, r58 an earlier Hurricane and numbered acts, r59 the Hurricane's timing settled at 20 to 15 seconds, r60 an exploding guitar pick and faster fighters, and r61 a spinning hurricane, a guitar and a microphone. With so much changed, and the port now a new release on a new platform, r61 was then released on GitHub as **pi-VAntAGE 0.1**, the first numbered release, with r1 to r61 counted as its test builds.
 
 | Release | Delivered | Package | Main theme |
 | --- | --- | --- | --- |
@@ -53,6 +53,7 @@ Sixty-one releases of the Raspberry Pi port of VAntAGE 1.13p1 (Brian Lewis's emu
 | 1.13p1r59 | 11 Dec 2026, 12:55 | vantage-pi-1.13p1r59.zip | Exile: Hurricane after 20 s on wave 1, half a second sooner each wave, never under 15 s |
 | 1.13p1r60 | 11 Dec 2026, 13:40 | vantage-pi-1.13p1r60.zip | Exile: Keith's pick goes off, destroying the fighters swarming it; faster fighters |
 | 1.13p1r61 | 11 Dec 2026, 14:00 | vantage-pi-1.13p1r61.zip | Exile: the Hurricane is a spinning hurricane seen from above; Keith is a guitar, Mick a microphone |
+| 0.1 | 11 Dec 2026, 15:10 | vantage-pi-0.1.zip | First numbered release, published on GitHub: r61 renamed pi-VAntAGE 0.1 |
 | 1.13p1r16 | 29 Nov 2026, 16:10 | vantage-pi-1.13p1r16.zip | Joystick configuration screen (global buttons for menu and games); port credit |
 | 1.13p1r15 | 29 Nov 2026, 15:45 | vantage-pi-1.13p1r15.zip | High scores kept between sessions; Ready to play lists only verified games |
 | 1.13p1r14 | 29 Nov 2026, 15:30 | vantage-pi-1.13p1r14.zip | Scanline strength 25–100% (even lines), menu screensaver |
@@ -1328,6 +1329,18 @@ Reported: in r36, a new 1943 high score (over 40,000, with initials) wasn't save
 - **Emulation:** a pick drew fighters out of formation to circle it; with the Crossfire Hurricane out, a pick pulled it away from Keith and Mick to circle the pick.
 - **Builds:** the ARM binaries were cross-built for the ARM1176 as before and weren't run on a Pi before release.
 - **Release name:** VAntAGE 1.13p1r43.
+
+## 0.1 – The first release
+
+**Changed**
+
+- **Release name:** pi-VAntAGE 0.1 (was 1.13p1r61). With so much changed since VAntAGE 1.13p1, and the port now a new release on a new platform, it gets its own numbering. r1 to r61 count as its test builds.
+- **Shown everywhere:** the menu's top right, `vantage -listgames`, the command-line banner, the crash log and `vantage.cfg`'s header now say 0.1. Set in `source/src/version.h`.
+- **Published:** on GitHub at github.com/tomservo-mst3k/pi-vantage, with the README, this history, the full source and Exile's ROM set.
+
+**Unchanged**
+
+- **Everything else:** emulator, menu, Exile, sound and settings are exactly r61's. The prebuilt binaries are r61's with only the release name changed.
 
 ## 1.13p1r61 – A real hurricane; a guitar and a microphone
 

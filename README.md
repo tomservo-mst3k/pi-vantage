@@ -1,10 +1,10 @@
-# pi-VAntAGE 1.13p1r61: VAntAGE for Raspberry Pi
+# pi-VAntAGE 0.1: VAntAGE for Raspberry Pi
 
 - **pi-VAntAGE:** a Raspberry Pi port of VAntAGE (the Vertical ANTiquated Arcade Game Emulator), the DOS emulator Brian Lewis created in 2001. It's built from VAntAGE 1.13p1, a later update by a contributor, moved from DOS to Linux and SDL2.
 - **Raspberry Pi Zero / Zero W:** the target (ARM1176, ARMv6); it also runs on any other Pi or Linux PC.
 - **91 supported games** with a joystick-driven game menu, including **Exile**, an original game written for this port.
 - **ROMs are not included**, except Exile's (`data/roms/exile.zip`, source in `source/exile/`). VAntAGE's licence (VANTAGE.DOC) allows non-commercial distribution with source and without ROMs or other copyrighted material.
-- **Release name:** 1.13p1r61, set in `source/src/version.h` and shown at the top right of the menu and by `vantage -listgames`.
+- **Release name:** 0.1, the first release as a project of its own, after 61 test builds (r1 to r61, listed in `RELEASE-HISTORY.md`). Set in `source/src/version.h` and shown at the top right of the menu and by `vantage -listgames`.
 
 ## Contents
 
