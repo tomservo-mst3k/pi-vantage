@@ -1,0 +1,90 @@
+# VAntAGE: libretro-thumbnails/MAME file names per romset (made by gen_snapnames.py)
+# romset|Named_Snaps file|Named_Titles file
+triplep|Triple Punch.png|Triple Punch.png
+scramble|Scramble.png|Scramble.png
+atlantis|Battle of Atlantis (set 1).png|Battle of Atlantis (set 1).png
+devilfsh|Devil Fish.png|Devil Fish.png
+scobra|Super Cobra.png|Super Cobra.png
+superbon|Super Bond.png|Super Bond.png
+spdcoin|Speed Coin (prototype).png|Speed Coin (prototype).png
+anteater|Anteater.png|Anteater.png
+losttomb|Lost Tomb (easy).png|Lost Tomb (easy).png
+hustler|Video Hustler.png|Video Hustler.png
+tazmania|Tazz-Mania (set 1).png|Tazz-Mania (set 1).png
+armorcar|Armored Car (set 1).png|Armored Car (set 1).png
+calipso|Calipso.png|Calipso.png
+theend|The End.png|The End.png
+amidar|Amidar.png|Amidar.png
+amidaru|Amidar (Stern Electronics).png|Amidar (Stern Electronics).png
+turtles|Turtles.png|Turtles.png
+600|600.png|600.png
+galaga|Galaga (Namco rev. B).png|Galaga (Namco rev. B).png
+galagads|Galaga (fast shoot).png|Galaga (fast shoot).png
+galaga84|Galaga '84.png|Galaga '84.png
+pacman|Pac-Man (Midway).png|Pac-Man (Midway).png
+jumpshot|Jump Shot.png|Jump Shot.png
+theglob|The Glob.png|The Glob.png
+crush2|Crush Roller (Kural Esco - bootleg_).png|Crush Roller (Kural Esco - bootleg_).png
+vanvan|Van-Van Car.png|Van-Van Car.png
+pacplus|Pac-Man Plus.png|Pac-Man Plus.png
+eyes|Eyes (Digitrex Techstar).png|Eyes (Digitrex Techstar).png
+mrtnt|Mr. TNT.png|Mr. TNT.png
+eggor|Eggor.png|Eggor.png
+lizwiz|Lizard Wizard.png|Lizard Wizard.png
+nmouse|Naughty Mouse (set 1).png|Naughty Mouse (set 1).png
+pengo2u|Pengo (set 2 not encrypted).png|Pengo (set 2 not encrypted).png
+piranha|Piranha.png|Piranha.png
+hangly|Hangly-Man (set 1).png|Hangly-Man (set 1).png
+mspacman|Ms. Pac-Man.png|Ms. Pac-Man.png
+mspacatk|Ms. Pac-Man Plus.png|Ms. Pac-Man Plus.png
+puckman|PuckMan (Japan set 1).png|PuckMan (Japan set 1).png
+pacheart|Pac-Man (Hearts).png|Pac-Man (Hearts).png
+galaxian|Galaxian (Namco set 1).png|Galaxian (Namco set 1).png
+blkhole|Black Hole.png|Black Hole.png
+redufo|Defend the Terra Attack on the Red UFO.png|Defend the Terra Attack on the Red UFO.png
+warofbug|War of the Bugs or Monsterous Manouvers in a Mushroom Maze.png|War of the Bugs or Monsterous Manouvers in a Mushroom Maze.png
+pacmanbl|Pac-Man (Galaxian hardware, set 1).png|Pac-Man (Galaxian hardware, set 1).png
+superg|Super Galaxians (galaxiana hack).png|Super Galaxians (galaxiana hack).png
+galturbo|Galaxian Turbo (superg hack).png|Galaxian Turbo (superg hack).png
+galapx|Galaxian Part X (moonaln hack).png|Galaxian Part X (moonaln hack).png
+zigzag|Zig Zag (Galaxian hardware, set 1).png|Zig Zag (Galaxian hardware, set 1).png
+swarm|Swarm (bootleg_).png|Swarm (bootleg_).png
+uniwars|UniWar S.png|UniWar S.png
+hotshock|Hot Shocker.png|Hot Shocker.png
+jumpbug|Jump Bug.png|Jump Bug.png
+levers|Levers.png|Levers.png
+pisces|Pisces.png|Pisces.png
+orbitron|Orbitron.png|Orbitron.png
+earthinv|Super Earth Invasion.png|Super Earth Invasion.png
+invaders|Space Invaders _ Space Invaders M.png|Space Invaders _ Space Invaders M.png
+spaceph|Space Phantoms.png|Space Phantoms.png
+lrescue|Lunar Rescue.png|Lunar Rescue.png
+galxwars|Galaxy Wars (Universal set 1).png|Galaxy Wars (Universal set 1).png
+invadpt2|Space Invaders Part II (Taito).png|Space Invaders Part II (Taito).png
+ballbomb|Balloon Bomber.png|Balloon Bomber.png
+invrvnge|Invader's Revenge.png|Invader's Revenge.png
+cosmo|Cosmo.png|Cosmo.png
+phoenix|Phoenix (Amstar).png|Phoenix (Amstar).png
+dkong|Donkey Kong (US set 1).png|Donkey Kong (US set 1).png
+dkongjp|Donkey Kong (Japan set 1).png|Donkey Kong (Japan set 1).png
+dkongjr|Donkey Kong Junior (US).png|Donkey Kong Junior (US).png
+dkjrjp|Donkey Kong Junior (US).png|Donkey Kong Junior (US).png
+mooncrst|Moon Cresta (Nichibutsu).png|Moon Cresta (Nichibutsu).png
+checkman|Check Man.png|Check Man.png
+1942|1942 (Revision B).png|1942 (Revision B).png
+1943|1943_ The Battle of Midway (Euro).png|1943_ The Battle of Midway (Euro).png
+1943kai|1943 Kai_ Midway Kaisen (Japan).png|1943 Kai_ Midway Kaisen (Japan).png
+gunsmoke|Gun.Smoke (World).png|Gun.Smoke (World).png
+bombjack|Bomb Jack (set 1).png|Bomb Jack (set 1).png
+zaxxon|Zaxxon (set 1).png|Zaxxon (set 1).png
+frogger|Frogger.png|Frogger.png
+pooyan|Pooyan.png|Pooyan.png
+mrdo|Mr. Do!.png|Mr. Do!.png
+ladybug|Lady Bug.png|Lady Bug.png
+yankeedo|Yankee DO!.png|Yankee DO!.png
+docastle|Mr. Do's Castle (set 1).png|Mr. Do's Castle (set 1).png
+jjack|Jumping Jack.png|Jumping Jack.png
+jrpacman|Jr. Pac-Man.png|Jr. Pac-Man.png
+schasrcv|Space Chaser (CV version).png|Space Chaser (CV version).png
+rescue|Rescue.png|Rescue.png
+tdpgal|Triple Draw Poker.png|Triple Draw Poker.png

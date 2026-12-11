@@ -1,0 +1,14 @@
+# Build output
+*.o
+*.a
+*.d
+source/src/vantage
+source/frontend/vantage-menu
+
+# Arcade ROMs and samples: never commit copyrighted sets.
+# Exile's ROM set is the one exception (it is original to this project).
+data/roms/*
+!data/roms/README.txt
+!data/roms/exile.zip
+data/sounds/*
+!data/sounds/README.txt
