@@ -1349,8 +1349,9 @@ pi-VAntAGE 0.1 is the first numbered release, published on GitHub at github.com/
   - **The Top 10 table** keeps one row per entry, as there isn't room for ten spaced entries between the logo and PRESS START.
 - **Softer, cleaner sound:**
   - **Pews:** every shot is now a smooth "pewwww" that slides down in three stages, slowing as it falls, instead of a harsh high chirp. Keith's runs from about 1.4 kHz to 350 Hz in 0.3 s; Mick's, heavier, from about 900 Hz to 200 Hz in 0.45 s. The attract-mode volleys use the same shape.
-  - **Filters:** the sound program switches on the Scramble board's RC filters, 0.047 µF on all six channels (about a 4 kHz low-pass).
-  - **Explosions:** slightly quieter, and the grenade's tink off the Hurricane is softer.
+  - **Filters:** the sound program switches on the Scramble board's RC filters: 0.047 µF (about a 4 kHz low-pass) on five channels, and 0.267 µF (about 700 Hz) on the explosion channel.
+  - **Explosions:** a deep "boom" instead of a scratchy crackle: a low tone dropping in pitch, with the AY's deepest noise underneath, filtered to a rumble and fading smoothly. The pick going off and Keith or Mick being hit are fuller, longer booms. The grenade's tink off the Hurricane is softer too.
+  - **Explosion crackle measured** on the emulator's output: in the busiest moments, the share of sound above 1.5 kHz fell from 24% to 7%.
   - **Measured** on the emulator's output over 11 seconds of play: sound above 2 kHz fell from 11.4% to 3.4% of the total, above 4 kHz from 2.2% to 0.6%.
 - **Browser version:** `web/exile.html`, one self-contained page that plays the 0.1 ROM set in any modern browser, online or off, with keyboard, gamepad and touch controls. It runs a Scramble-type board compiled to WebAssembly around pi-VAntAGE's Z80 core; checked frame by frame against the emulator, it matched pixel for pixel over two minutes of attract mode (apart from 6 pixels in one frame) and 46 seconds of scripted play.
 - **Menu screenshot:** retaken with the new ships and spacing.

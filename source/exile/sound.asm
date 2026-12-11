@@ -85,8 +85,9 @@ in0:    ld a,c
         inc c
         djnz in0
         call wmix
-        ld (0x9aaa),a           ; 0.1: Konami's RC filters, 0.047 uF on all six channels
-        ei                      ; (about a 4 kHz low-pass) to take the edge off
+        ld (0x9baa),a           ; 0.1: Konami's RC filters: 0.047 uF (about a 4 kHz low-pass)
+        ei                      ; on five channels; 0.267 uF (about 700 Hz) on the explosion
+                                ; channel, so its noise is a deep rumble, not a crackle
 
 loop:   ld a,(QR)
         ld b,a
@@ -442,13 +443,19 @@ e_throw: defb 8                 ; 0.1: Mick's grenade - a heavier, lower, longer
         defw 0x013c,0x001a
         defb 0x70,-7,0
         defb 0
-e_boom: defb 30                 ; 0.1: a little softer
-        defw 0x0500,0x0018
-        defb 0xd0,-0x07,0x80|28
+e_boom: defb 4                  ; 0.1: a deep "boom" - a low tone dropping in pitch
+        defw 0x0300,0x0030              ; with the deepest noise, fading smoothly
+        defb 0xd0,-4,0x80|31
+        defb 26
+        defw 0x03c0,0x0030
+        defb 0xc0,-7,0x80|31
         defb 0
-e_hit:  defb 55                 ; 0.1: a little softer
-        defw 0x0300,0x0020
-        defb 0xd0,-0x04,0x80|31
+e_hit:  defb 6                  ; 0.1: Keith or Mick hit - a longer, deeper boom
+        defw 0x0380,0x0020
+        defb 0xd0,-2,0x80|31
+        defb 49
+        defw 0x0440,0x0020
+        defb 0xc4,-4,0x80|31
         defb 0
 e_pick: defb 36
         defw 0x03f8,0x0002
@@ -528,13 +535,16 @@ e_life: defb 6
         defw 0x006b,0
         defb 0xc0,-0x0c,0
         defb 0
-e_blast: defb 20                ; 0.1: a little softer
-        defw 0x0400,0x0020
-        defb 0xb0,-0x08,0x80|26
+e_blast: defb 5                 ; 0.1: the pick going off - a fuller boom
+        defw 0x0340,0x0028
+        defb 0xd0,-3,0x80|31
+        defb 27
+        defw 0x0408,0x0028
+        defb 0xc0,-7,0x80|31
         defb 0
-e_chomp: defb 10                ; 0.1: a little softer
-        defw 0x0600,0
-        defb 0xb0,-0x12,0x80|30
+e_chomp: defb 12                ; 0.1: a short low thud
+        defw 0x0500,0x0018
+        defb 0xb0,-0x0e,0x80|31
         defb 0
 e_blip: defb 3
         defw 0x0080,0
