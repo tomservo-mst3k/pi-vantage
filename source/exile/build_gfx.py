@@ -1,4 +1,20 @@
 #!/usr/bin/env python3
+# Exile - an original arcade game for Scramble hardware
+# Copyright (C) 2026 TomServo
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
 """Exile graphics + colour PROM for Scramble-type hardware (original artwork).
 Writes 5f.k / 5h.k (2 bitplanes) and 82s123.6e (palette) into the output dir.
 All images are authored upright as seen on the vertical monitor and converted
@@ -80,6 +96,9 @@ FONT = {
  '-': [".....",".....",".....",".###.",".....",".....","....."],
  '/': ["....#","...#.","...#.","..#..",".#...",".#...","#...."],
  ':': [".....",".##..",".##..",".....",".##..",".##..","....."],
+ '(': ["...#.","..#..",".#...",".#...",".#...","..#..","...#."],
+ ')': [".#...","..#..","...#.","...#.","...#.","..#..",".#..."],
+ '+': [".....","..#..","..#..","#####","..#..","..#..","....."],
  '_': [".....",".....",".....",".....",".....",".....","#####"],
  'x': [".....",".....","#...#",".#.#.","..#..",".#.#.","#...#"],
 }
@@ -114,9 +133,11 @@ for _t, _c in zip(_u, _codes):
     tile(_c, [''.join(str(v) for v in r) for r in _t], {'1': 1, '2': 2, '3': 3})
 
 # ---------------- sprites (codes 32..63 -> chars 0x80..0xff) ----------------
-# r61: Keith is his guitar, Mick his microphone
-KEITH = ["....www....","....wcw....","....www....",".....w.....",".....w.....",".....w.....",".....w.....","..rr.w.rr..",".rrrrwrrrr.","..rrcccrr..","..rrrwrrr..",".rrrcccrrr.","rrrrrwrrrrr","rrrrwwwrrrr",".rrrrrrrrr.","..rrrrrrr.."]
-MICK  = ["...wwwww...","..wcwcwcw..",".wcwcwcwcw.",".wwcwcwcww.",".wcwcwcwcw.",".wwcwcwcww.","..wcwcwcw..","...wwwww...","....rwr....",".....r.....",".....r.....",".....r.....",".....r.....",".....r.....","...rrrrr...","..rrrrrrr.."]
+# 0.2: Keith and Mick are two fighters, noses down (they fire toward the bottom):
+# Keith a twin-cannon interceptor with forward-swept wings, Mick a small arrowhead.
+# Drawn nose up here and flipped, so the rows read the way the ships point in play.
+KEITH = ["....r...r....","....w...w....","....w.c.w....","....wwcww....","...wwwwwww...","w..wwwwwww..w","ww.wrwwwrw.ww",".wwwwwwwwwww.","..wwwwwwwww..","...ww.w.ww...","...r..w..r...","......r......"][::-1]
+MICK  = [".....c.....","....wcw....","....www....","...wwrww...","..wwwrwww..",".wwwwwwwww.","ww.wwwww.ww","w...rwr...w",".....r....."][::-1]
 CP = {'r': 1, 'c': 2, 'w': 3}
 sprite(32, KEITH, CP); sprite(33, MICK, CP)
 sprite(34, DRONE_A, CD); sprite(35, DRONE_B, CD)

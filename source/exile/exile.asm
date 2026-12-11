@@ -1,3 +1,19 @@
+; Exile - an original arcade game for Scramble hardware
+; Copyright (C) 2026 TomServo
+;
+; This program is free software: you can redistribute it and/or modify
+; it under the terms of the GNU General Public License as published by
+; the Free Software Foundation, either version 3 of the License, or
+; (at your option) any later version.
+;
+; This program is distributed in the hope that it will be useful,
+; but WITHOUT ANY WARRANTY; without even the implied warranty of
+; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+; GNU General Public License for more details.
+;
+; You should have received a copy of the GNU General Public License
+; along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
 ; =====================================================================
 ;  EXILE  -  original game for Konami Scramble-type hardware (Z80)
 ;  Keith & Mick are hunted from below. Main CPU program (16K at 0000).
@@ -993,12 +1009,12 @@ td1:    call setpal
         ; page A: roster
         ld hl,s_km
         call print
-        ld c,11
+        ld c,9
         ld a,0
         call setpal
         ld hl,s_formdive
         call print
-        ld c,14
+        ld c,12
         ld a,2
         call setpal
         ld hl,s_r1
@@ -1008,26 +1024,26 @@ td1:    call setpal
         ld hl,s_r3
         call print
         ld a,1
-        ld c,16
+        ld c,14
         call setpal
         ld a,2
-        ld c,18
+        ld c,16
         call setpal
         ld a,3
-        ld c,20
+        ld c,18
         call setpal
-        ld bc,0x0510
+        ld bc,0x050e
         call tileaddr
         ld (hl),0x60
         ld de,-32
         add hl,de
         ld (hl),0x61
-        ld bc,0x0512
+        ld bc,0x0510
         call tileaddr
         ld (hl),0x64
         add hl,de
         ld (hl),0x65
-        ld bc,0x0514
+        ld bc,0x0512
         call tileaddr
         ld (hl),0x68
         add hl,de
@@ -1039,22 +1055,27 @@ td1:    call setpal
         ld hl,s_cf3
         call print
         ld a,2
-        ld c,23
+        ld c,21
         call setpal
         inc c
         call setpal
         inc c
+        call setpal
+        ld hl,s_copy            ; r62: copyright line, in grey
+        call print
+        ld a,4
+        ld c,26
         call setpal
         ; sprites: Keith & Mick, hound
         ld ix,SPRSH
         ld (ix+0),56+16
         ld (ix+1),32
         ld (ix+2),0
-        ld (ix+3),84
+        ld (ix+3),68
         ld (ix+4),71+16
         ld (ix+5),33
         ld (ix+6),0
-        ld (ix+7),84
+        ld (ix+7),68
         ld hl,houndtitle
         ld de,SPRSH+16
         ld bc,16
@@ -4171,19 +4192,20 @@ defhs:  defb 0x02,0x00,0x00,"KEI",0x06
         defb 0x00,0x20,0x00,"EXL",0x02
         include "logomap.inc"
         include "cutscenes.inc"
-houndtitle: defb 48,46,4,172, 64,47,4,172, 48,48,4,188, 64,49,4,188
+houndtitle: defb 48,46,4,156, 64,47,4,156, 48,48,4,172, 64,49,4,172
 
 s_1up:  defb 2,0,"1UP",0
 s_hisc: defb 9,0,"HIGH SCORE",0
 s_free: defb 9,30,"FREE PLAY",0
-s_km:   defb 12,11,"KEITH & MICK",0
-s_formdive: defb 13,14,"FORM  DIVE",0
-s_r1:   defb 14,16,"30    60",0
-s_r2:   defb 14,18,"50   100",0
-s_r3:   defb 14,20,"80   160",0
-s_cf1:  defb 10,23,"CROSSFIRE",0
-s_cf2:  defb 10,24,"HURRICANE",0
-s_cf3:  defb 10,25,"CANNOT DIE",0
+s_km:   defb 12,9,"KEITH & MICK",0
+s_formdive: defb 13,12,"FORM  DIVE",0
+s_r1:   defb 14,14,"30    60",0
+s_r2:   defb 14,16,"50   100",0
+s_r3:   defb 14,18,"80   160",0
+s_cf1:  defb 10,21,"CROSSFIRE",0
+s_cf2:  defb 10,22,"HURRICANE",0
+s_cf3:  defb 10,23,"CANNOT DIE",0
+s_copy: defb 1,26,"(C) 2026 TOMSERVO GPL-3.0+",0   ; r62: Exile is GPL-3.0-or-later
 s_press: defb 8,28,"PRESS START",0
 s_pressb: defb 8,28,"           ",0
 s_top10: defb 7,9,"TOP 10 EXILES",0

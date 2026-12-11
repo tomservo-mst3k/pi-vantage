@@ -1,4 +1,20 @@
 #!/usr/bin/env python3
+# Exile - an original arcade game for Scramble hardware
+# Copyright (C) 2026 TomServo
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
 """Render Exile's "pew pew" sounds (attract volleys m_theme, m_chime; Keith's and Mick's throws) to a WAV,
 stepping them exactly as the sound CPU does: period += dper and volume += dvol each frame."""
 import wave, struct, sys, re

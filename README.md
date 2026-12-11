@@ -4,7 +4,7 @@
 - **Raspberry Pi Zero / Zero W:** the target (ARM1176, ARMv6); it also runs on any other Pi or Linux PC.
 - **91 supported games** with a joystick-driven game menu, including **Exile**, an original game written for this port.
 - **ROMs are not included**, except Exile's (`data/roms/exile.zip`, source in `source/exile/`). VAntAGE's licence (VANTAGE.DOC) allows non-commercial distribution with source and without ROMs or other copyrighted material.
-- **Release name:** 0.1, the first release as a project of its own, after 61 test builds (r1 to r61, listed in `RELEASE-HISTORY.md`). Set in `source/src/version.h` and shown at the top right of the menu and by `vantage -listgames`.
+- **Release name:** 0.1, the first release as a project of its own, after 62 test builds (r1 to r62, listed in `RELEASE-HISTORY.md`). Set in `source/src/version.h` and shown at the top right of the menu and by `vantage -listgames`.
 
 ## Contents
 
@@ -15,6 +15,7 @@
 | `data/` | Folder layout, font, default `vantage.cfg`, game catalogue, and Exile's ROM set. |
 | `source/` | Source of the emulator (`src/`), the menu (`frontend/`) and Exile (`exile/`). |
 | `VANTAGE.DOC` | The original VAntAGE documentation and licence. It must stay with the program. |
+| `source/exile/COPYING` | The GNU GPL, version 3, which Exile is released under. |
 | `RELEASE-HISTORY.md` | What each release of the port changed. |
 
 ## Installing
@@ -353,7 +354,7 @@ Measured on a Pi Zero, Galaga runs at 58.70 frames/s against its 58.80 target.
 - **Scramble hardware:** runs on the emulated Konami 1981 board (two Z80s, two AY-3-8910 sound chips, tiles, 8 sprites and hardware shells).
 - **To play:** pick it in the menu, or run `vantage exile`. It's always free play.
 
-Keith and Mick, a guitar and a microphone, fly at the top of the screen. An alien formation rises from below, creeps up toward them and sends fighters diving upward to hunt them.
+Keith and Mick, two fighters pointing down the screen, fly at the top. Keith's is a twin-cannon interceptor, Mick's a smaller arrowhead. An alien formation rises from below, creeps up toward them and sends fighters diving upward to hunt them.
 
 | Control | What it does |
 |---|---|
@@ -427,6 +428,11 @@ cd source && make PI=1      # PI=1 = ARM1176 tuning for Pi Zero / Pi 1; omit els
 ```
 
 This builds `src/vantage` and `frontend/vantage-menu`. Copy both into `/opt/vantage`, or let `./install.sh --build` do it.
+
+## Licences
+
+- **The emulator and the game menu** (`source/src/`, `source/frontend/`, `bin/`) stay under the original VAntAGE licence in `VANTAGE.DOC`: free for non-commercial use, distributed with source, no ROMs.
+- **Exile** (`source/exile/` and its ROM set, `data/roms/exile.zip`) is free software under the GNU General Public License, version 3 or later, © 2026 TomServo. The licence text is in `source/exile/COPYING`, every Exile source file starts with the GPL notice, and the title page carries the copyright line.
 
 ## Credits
 
