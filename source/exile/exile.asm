@@ -1055,11 +1055,11 @@ td1:    call setpal
         ld hl,s_cf3
         call print
         ld a,2
-        ld c,21
+        ld c,20                 ; 0.1: rows 20, 22 and 24
         call setpal
-        inc c
+        ld c,22
         call setpal
-        inc c
+        ld c,24
         call setpal
         ld hl,s_copy            ; r62: copyright line, in grey
         call print
@@ -1282,7 +1282,7 @@ startwave: call clrvram
         ld c,6
         ld a,6
         call setpal
-        ld c,7
+        ld c,8
         ld a,5
         call setpal
         ld hl,FORM
@@ -1353,6 +1353,8 @@ message: push hl
         call clrrow
         ld c,7
         call clrrow
+        ld c,8                  ; 0.1: the second line is on row 8, a blank row below the first
+        call clrrow
         pop de
         pop hl
         push de
@@ -1364,7 +1366,7 @@ message: push hl
         or l
         jr z,msg1
         call center
-        ld c,7
+        ld c,8
         call printbc
 msg1:   ld a,150
         ld (MSGT),a
@@ -1398,6 +1400,8 @@ doplay: call drawhud
         ld c,6
         call clrrow
         ld c,7
+        call clrrow
+        ld c,8
         call clrrow
 dp1:    call formupd
         ld a,(FDIRTY)
@@ -2923,6 +2927,8 @@ hp3:    push hl
         call clrrow
         ld c,7
         call clrrow
+        ld c,8
+        call clrrow
         pop de
         pop hl
         call message
@@ -3182,6 +3188,8 @@ hs3:    ld de,16
         ld c,6
         call clrrow
         ld c,7
+        call clrrow
+        ld c,8
         call clrrow
         ld hl,s_cfh
         ld de,s_hunting
@@ -4192,7 +4200,7 @@ defhs:  defb 0x02,0x00,0x00,"KEI",0x06
         defb 0x00,0x20,0x00,"EXL",0x02
         include "logomap.inc"
         include "cutscenes.inc"
-houndtitle: defb 48,46,4,156, 64,47,4,156, 48,48,4,172, 64,49,4,172
+houndtitle: defb 48,46,4,164, 64,47,4,164, 48,48,4,180, 64,49,4,180
 
 s_1up:  defb 2,0,"1UP",0
 s_hisc: defb 9,0,"HIGH SCORE",0
@@ -4202,9 +4210,9 @@ s_formdive: defb 13,12,"FORM  DIVE",0
 s_r1:   defb 14,14,"30    60",0
 s_r2:   defb 14,16,"50   100",0
 s_r3:   defb 14,18,"80   160",0
-s_cf1:  defb 10,21,"CROSSFIRE",0
+s_cf1:  defb 10,20,"CROSSFIRE",0
 s_cf2:  defb 10,22,"HURRICANE",0
-s_cf3:  defb 10,23,"CANNOT DIE",0
+s_cf3:  defb 10,24,"CANNOT DIE",0
 s_copy: defb 1,26,"(C) 2026 TOMSERVO GPL-3.0+",0   ; r62: Exile is GPL-3.0-or-later
 s_press: defb 8,28,"PRESS START",0
 s_pressb: defb 8,28,"           ",0

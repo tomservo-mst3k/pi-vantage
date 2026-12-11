@@ -54,7 +54,7 @@ Sixty-two releases of the Raspberry Pi port of VAntAGE 1.13p1 (Brian Lewis's emu
 | 1.13p1r60 | 11 Dec 2026, 13:40 | vantage-pi-1.13p1r60.zip | Exile: Keith's pick goes off, destroying the fighters swarming it; faster fighters |
 | 1.13p1r61 | 11 Dec 2026, 14:00 | vantage-pi-1.13p1r61.zip | Exile: the Hurricane is a spinning hurricane seen from above; Keith is a guitar, Mick a microphone |
 | 1.13p1r62 | 11 Dec 2026, 14:15 | vantage-pi-1.13p1r62.zip | Exile released under GPL-3.0-or-later; copyright line on its title page |
-| 0.1 | 11 Dec 2026, 15:30 | vantage-pi-0.1.zip | First numbered release, on GitHub; Keith and Mick are fighters pointing down the screen |
+| 0.1 | 11 Dec 2026, 15:50 | vantage-pi-0.1.zip | First numbered release, on GitHub: new ships for Keith and Mick, roomier text, Exile in a web browser |
 | 1.13p1r16 | 29 Nov 2026, 16:10 | vantage-pi-1.13p1r16.zip | Joystick configuration screen (global buttons for menu and games); port credit |
 | 1.13p1r15 | 29 Nov 2026, 15:45 | vantage-pi-1.13p1r15.zip | High scores kept between sessions; Ready to play lists only verified games |
 | 1.13p1r14 | 29 Nov 2026, 15:30 | vantage-pi-1.13p1r14.zip | Scanline strength 25–100% (even lines), menu screensaver |
@@ -1343,8 +1343,13 @@ pi-VAntAGE 0.1 is the first numbered release, published on GitHub at github.com/
   - **Keith:** a twin-cannon interceptor with forward-swept wings, red cannon tips and engine marks, and a cyan cockpit.
   - **Mick:** a smaller arrowhead with a red stripe and a cyan cockpit.
   - **Everywhere they appear:** in play, on the title page and in the intermissions. Their hit areas are unchanged.
-- **Menu screenshot:** retaken with the new ships.
-- **Published:** the README, this history, the full source and Exile's ROM set.
+- **Text spacing:** stacked lines of text now have a blank row between them instead of 1 pixel:
+  - **Messages and act titles** in play and in the intermissions (WAVE 1 / THEY ARE COMING, ACT 2 / THE PICK and the rest): the second line moved from row 7 to row 8.
+  - **Title page:** CROSSFIRE / HURRICANE / CANNOT DIE are on every other row, with the Hurricane centred beside them.
+  - **The Top 10 table** keeps one row per entry, as there isn't room for ten spaced entries between the logo and PRESS START.
+- **Browser version:** `web/exile.html`, one self-contained page that plays the 0.1 ROM set in any modern browser, online or off, with keyboard, gamepad and touch controls. It runs a Scramble-type board compiled to WebAssembly around pi-VAntAGE's Z80 core; checked frame by frame against the emulator, it matched pixel for pixel over two minutes of attract mode (apart from 6 pixels in one frame) and 46 seconds of scripted play.
+- **Menu screenshot:** retaken with the new ships and spacing.
+- **Published:** the README, this history, the full source, Exile's ROM set and the browser version.
 
 Checked on the VAntAGE emulator: the title page, play and the intermissions. Rebuilt from unchanged source, the ROM set matched r61's byte for byte; only the two graphics ROMs changed for the ships.
 
@@ -1366,7 +1371,7 @@ r62 releases Exile as free software under the GNU General Public License, versio
 - **Exile's title page:** a copyright line, "(C) 2026 TOMSERVO GPL-3.0+", in grey above PRESS START; the roster moved up two rows to make room.
 - **Menu screenshot:** retaken with the new title page.
 
-The browser player and its source (`web/`) are not part of the GitHub repository.
+r62's browser player isn't in the GitHub repository; 0.1 has a new one in `web/`.
 
 **Unchanged**
 

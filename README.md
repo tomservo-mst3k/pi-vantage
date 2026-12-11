@@ -16,6 +16,7 @@
 | `source/` | Source of the emulator (`src/`), the menu (`frontend/`) and Exile (`exile/`). |
 | `VANTAGE.DOC` | The original VAntAGE documentation and licence. It must stay with the program. |
 | `source/exile/COPYING` | The GNU GPL, version 3, which Exile is released under. |
+| `web/exile.html` | Exile in a web browser: one self-contained page to download and open, online or off. See `web/README.md`. |
 | `RELEASE-HISTORY.md` | What each release of the port changed. |
 
 ## Installing
@@ -432,6 +433,7 @@ This builds `src/vantage` and `frontend/vantage-menu`. Copy both into `/opt/vant
 ## Licences
 
 - **The emulator and the game menu** (`source/src/`, `source/frontend/`, `bin/`) stay under the original VAntAGE licence in `VANTAGE.DOC`: free for non-commercial use, distributed with source, no ROMs.
+- **The browser player** (`web/`) is part of pi-VAntAGE and stays under the VAntAGE licence, since it compiles in the emulator's Z80 core; the Exile ROM set inside it is GPL.
 - **Exile** (`source/exile/` and its ROM set, `data/roms/exile.zip`) is free software under the GNU General Public License, version 3 or later, © 2026 TomServo. The licence text is in `source/exile/COPYING`, every Exile source file starts with the GPL notice, and the title page carries the copyright line.
 
 ## Credits
