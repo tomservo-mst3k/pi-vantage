@@ -39,7 +39,7 @@ Without the installer: `/opt/vantage/vantage-menu /opt/vantage`.
 
 ## The game menu
 
-The menu is styled after Dave Dribin's Game Launcher: a scrolling list of games, a darkened screenshot of the selected game behind it, and a "pi-VAntAGE" logo on a badge that cycles through your screenshots.
+The menu is a full-screen, joystick-driven list of games that scrolls smoothly over a darkened screenshot of the selected game, with a "pi-VAntAGE" logo on a badge that cycles through your screenshots.
 
 For the selected game it shows:
 - **High score** above the screenshot, with the initials in games that keep them, e.g. "HIGH SCORE  50,100   TOM".
