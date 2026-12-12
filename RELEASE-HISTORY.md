@@ -63,7 +63,7 @@ Sixty-two releases of the Raspberry Pi port of VAntAGE 1.13p1 (Brian Lewis's emu
 | 1.13p1r11 | 29 Nov 2026, 09:25 | vantage-pi-1.13p1r11.zip | Screenshot downloads fixed when a folder isn't writable (curl error 23) |
 | 1.13p1r10 | 29 Nov 2026, 04:20 | vantage-pi-1.13p1r10.zip | Sound quality: 16-bit chips, clean resampling, steady pitch, original-hardware fixes |
 | 1.13p1r9 | 29 Nov 2026, 03:25 | vantage-pi-1.13p1r9.zip | Screenshots downloaded from the Arcade Database, and made faster from ROMs |
-| 1.13p1r8 | 29 Nov 2026, 02:32 | vantage-pi-1.13p1r8.zip | Game menu redesigned in the style of Game Launcher, with screenshots |
+| 1.13p1r8 | 29 Nov 2026, 02:32 | vantage-pi-1.13p1r8.zip | Game menu redesigned, with screenshots |
 | 1.13p1r7 | 29 Nov 2026, 02:10 | vantage-pi-1.13p1r7.zip | Gamepad no longer scrolls the menu at startup |
 | 1.13p1r6 | 29 Nov 2026, 01:55 | vantage-pi-1.13p1r6.zip | VSync made to work, on by default |
 | 1.13p1r5 | 28 Nov 2026, 23:56 | vantage-pi-1.13p1r5.zip | Release name shown in the menu |
@@ -257,9 +257,9 @@ r7 fixed the game menu scrolling on its own when a USB Gravis GamePad Pro was co
   - the r7 menu redrew 3 times (idle)
   - after the simulated pad reported, one press down moved the selection by exactly one entry.
 
-## 1.13p1r8 – Redesigned game menu, in the style of Game Launcher
+## 1.13p1r8 – Redesigned game menu
 
-r8 redesigned the game menu after Dave Dribin's Game Launcher. It keeps all the per-game information and adds screenshots made from your own ROMs. The emulator itself is unchanged.
+r8 redesigned the game menu. It keeps all the per-game information and adds screenshots made from your own ROMs. The emulator itself is unchanged.
 
 **Changed**
 

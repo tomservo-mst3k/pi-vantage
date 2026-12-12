@@ -1,10 +1,9 @@
 /*
  * vantage-menu.c - game menu for VAntAGE on the Raspberry Pi
  *
- * A full-screen, joystick-driven launcher in the spirit of Dave Dribin's
- * Game Launcher: a smoothly scrolling list of games over a soft, darkened
- * screenshot of the selected game, with a crisp preview and the game's
- * details beside it. Screenshots come from three places, best first:
+ * A full-screen, joystick-driven game menu: a smoothly scrolling list of
+ * games over a soft, darkened screenshot of the selected game, with a crisp
+ * preview and the game's details beside it. Screenshots come from three places, best first:
  *   snapshot/<game>.pcx   an F12 screenshot taken in the game
  *   snaps/<game>.png/.jpg downloaded from the Arcade Database
  *                         (adb.arcadeitalia.net, by motoschifo) with curl,
