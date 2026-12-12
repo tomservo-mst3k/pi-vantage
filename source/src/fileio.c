@@ -1,3 +1,4 @@
+#include "version.h"   /* 0.2: the release name from one place, not a compiler flag */
 #include "main.h"
 #include "globals.h"
 #include "twk.h"
@@ -131,6 +132,18 @@ int loadrom(char * basename,pROMSTRUCT pROM,pBYTE pxCode)
 }
 
 
+/* a line "name=value" names this key exactly: "fourwayall=no" is not
+   "fourway" (the original matched any line containing the name) */
+static int cfgkey(const char *line,const char *name)
+{
+   size_t n=strlen(name);
+   while(*line==' '||*line=='\t') line++;
+   if(strncmp(line,name,n)) return 0;
+   line+=n;
+   while(*line==' '||*line=='\t') line++;
+   return *line=='=';
+}
+
 void readcfgfile(pCONFIGITEM configs,pCONFIGITEM configvals,pTEXTITEM textvals)
 {
    int cidx;
@@ -148,12 +161,15 @@ void readcfgfile(pCONFIGITEM configs,pCONFIGITEM configvals,pTEXTITEM textvals)
       {
          if(buffer[0]!='#')
          {
-            buffer[strlen(buffer)-1]=0;
+            buffer[strcspn(buffer,"\r\n")]=0;
             cidx=0;
-            strlwr(buffer);
+            {  /* lower-case the key only: folder names keep their case */
+               char *e=strchr(buffer,'=');
+               if(e) { *e=0; strlwr(buffer); *e='='; } else strlwr(buffer);
+            }
             while(textvals[cidx].pvalue)
             {
-               if(strstr(buffer,textvals[cidx].name))
+               if(cfgkey(buffer,textvals[cidx].name))
                   if((itemval=getitem(workbuf,buffer,1,255,'=')))
                      strcpy(textvals[cidx].pvalue,itemval);
                cidx++;
@@ -163,7 +179,7 @@ void readcfgfile(pCONFIGITEM configs,pCONFIGITEM configvals,pTEXTITEM textvals)
             cidx=0;
             while(configs[cidx].pvalue)
             {
-               if(strstr(buffer,configs[cidx].name))
+               if(cfgkey(buffer,configs[cidx].name))
                {
                   if((itemval=getitem(workbuf,buffer,1,255,'=')))
                   {
@@ -189,7 +205,7 @@ void readcfgfile(pCONFIGITEM configs,pCONFIGITEM configvals,pTEXTITEM textvals)
             cidx=0;
             while(configvals[cidx].pvalue)
             {
-               if(strstr(buffer,configvals[cidx].name))
+               if(cfgkey(buffer,configvals[cidx].name))
                {
                   work=getitem(workbuf,buffer,1,255,'=');
                   if(work)
@@ -215,7 +231,7 @@ void writecfgfile(pCONFIGITEM configs,pCONFIGITEM configvals,pTEXTITEM textvals)
    fCfg=fopen("vantage.cfg","wt");
    if(fCfg)
    {
-      fprintf(fCfg,"######################################\n# pi-VAntAGE %s - Config File #\n######################################\n\n",VERSION);
+      fprintf(fCfg,"######################################\n# pi-VAntAGE %s - Config File #\n######################################\n\n",VT_RELEASE);
       cidx=0;
       while(textvals[cidx].pvalue)
       {

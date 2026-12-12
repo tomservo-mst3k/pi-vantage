@@ -1,10 +1,10 @@
-# pi-VAntAGE 0.1: VAntAGE for Raspberry Pi
+# pi-VAntAGE 0.2: VAntAGE for Raspberry Pi
 
 - **pi-VAntAGE:** a Raspberry Pi port of VAntAGE (the Vertical ANTiquated Arcade Game Emulator), the DOS emulator Brian Lewis created in 2001. It's built from VAntAGE 1.13p1, a later update by a contributor, moved from DOS to Linux and SDL2.
 - **Raspberry Pi Zero / Zero W:** the target (ARM1176, ARMv6); it also runs on any other Pi or Linux PC.
 - **91 supported games** with a joystick-driven game menu, including **Exile**, an original game written for this port.
 - **ROMs are not included**, except Exile's (`data/roms/exile.zip`, source in `source/exile/`). VAntAGE's licence (VANTAGE.DOC) allows non-commercial distribution with source and without ROMs or other copyrighted material.
-- **Release name:** 0.1, the first release as a project of its own, after 62 test builds (r1 to r62, listed in `RELEASE-HISTORY.md`). Set in `source/src/version.h` and shown at the top right of the menu and by `vantage -listgames`.
+- **Release name:** 0.2. 0.1 was the first release as a project of its own, after 62 test builds (r1 to r62, listed in `RELEASE-HISTORY.md`). Set in `source/src/version.h` and shown at the top right of the menu and by `vantage -listgames`.
 
 ## Contents
 
@@ -27,6 +27,7 @@
 4. Log out and back in (for the new `video`/`input`/`audio` groups), then run `vantage-menu`, or reboot if you chose `--autostart`.
 
 - **Upgrading:** run the new `./install.sh` over the old install. ROMs, samples, settings, joystick setup, high scores and screenshots are kept; Exile's ROM set and its menu screenshot are refreshed.
+- **Packages:** the installer installs only what's missing, remembers which packages it added itself, and finishes with `apt-get autoremove`, so packages that are no longer needed are removed. When you switch from `--build` back to the prebuilt binaries, the compiler and SDL headers it added are removed too, unless something else on the system still uses them. `--remove-build-tools` also covers build tools from installs before 0.2, and `--no-autoremove` skips the clean-up. Packages you installed yourself are never removed.
 - **One game without the menu:** `vantage galaga`, optionally followed by options such as `-scanlines`. `vantage -help` lists them all.
 
 ## Starting the game menu
@@ -74,7 +75,7 @@ Saved per game in `/opt/vantage/fe.cfg`:
 - **Frame skip.**
 - **Smoothing.**
 - **Speed:** 100% = arcade speed.
-- **Joystick:** *default* (4-way for the 38 maze games, 8-way for the rest), *4-way* or *8-way*.
+- **Joystick:** *default* (8-way, unless `fourway=yes` makes the 38 maze games 4-way), *4-way* or *8-way*.
 - **Turn assist:** *default* (`turnassist`, 20), *off*, or 10–50. Only acts in 4-way.
 - **Attract sound:** *default*, *off* or *on*. Off keeps the game silent until COIN or START, and silent again after 60 seconds without input. *default* follows *System > Attract sound, all games*, which follows `attractsound=` (on as shipped).
 - **Start this game at boot:** `VANTAGE_NOAUTO=1` skips it once.
@@ -117,12 +118,31 @@ The setup is saved in `/opt/vantage/joystick.cfg` and used in the menu and every
 
 - *Configure joystick*, *Reset joystick settings*, *SHIFT functions* (above).
 - *Monitor rotation* (0/90/180/270) for cabinets with a rotated screen.
+- *Emulator settings (vantage.cfg)* (below).
 - *Pixel-perfect scaling* (below).
 - *Scanlines, all games* and *Attract sound, all games* (a game's own option overrides them).
 - *Screensaver*: off, or after 1–60 idle minutes (10 by default), as a slideshow, a dimmed menu or a blank screen.
 - *Hide launch screen* (on by default): keeps the screen black while a game starts and ends instead of showing the console. The emulator's messages then go to `vantage-last.log` (or the journal with autostart). Add `quiet` to `cmdline.txt` to hide kernel messages too.
 - *Auto screenshots*, *Download / Make screenshots for all games*.
+- *Kiosk mode* (below).
 - *Exit to Linux*, *Reboot*, *Shut down*.
+
+### Emulator settings (vantage.cfg)
+
+Every option in `vantage.cfg` can be changed from the System menu with the joystick, grouped as *Picture*, *Sound*, *Speed and timing*, *Controls and high scores*, *Folders* and *Other settings*.
+- **Changing a value:** Left / Right step through the values; B1 steps on and goes round, so B1 alone reaches every value. The line under the list explains the option and gives its default.
+- **Saved at once:** each change rewrites only that line of `vantage.cfg` (comments and other lines are kept) and is used from the next game.
+- **Folders:** *ROM sets*, *Samples* and *F12 screenshots* open the on-screen keyboard. The menu also looks for ROMs in the *ROM sets* folder.
+- **What wins:** a game's own options, and *Scanlines, all games* / *Attract sound, all games* in the System menu, override these; the list marks an option that's overridden. *Monitor rotation* and *Pixel-perfect scaling* are the same settings as in the System menu.
+- **Reset all to defaults:** keeps *Monitor rotation* and saves the old file as `vantage.cfg.old`.
+- *Other settings* includes the original DOS options (VESA modes, vertical scanlines, arcade monitor mode, screen centring, joystick type); they're kept in the file but have no effect on the Pi.
+
+### Kiosk mode
+
+For a cabinet that others play: settings are locked so nothing can be changed by accident.
+- **Turning it on:** *System > Kiosk mode*, then confirm.
+- **While it's on:** the System menu shows only *Return to games* and *Kiosk mode: on*; B2 (game options) does nothing in the game list; and VAntAGE's in-game Tab menu (DIP switches, remapping) doesn't open. Games, high scores and the exit button work as usual.
+- **Turning it off:** *System > Kiosk mode: on*, then enter the unlock code on the joystick: **Up, Up, Down, Down, then B1**. The code isn't shown on screen. Without a joystick, set `kiosk=0` in `/opt/vantage/fe.cfg`.
 
 ### Pixel-perfect scaling
 
@@ -169,7 +189,7 @@ Other keys:
 
 Gamepads are detected automatically and use the menu's joystick setup.
 
-- **D-pads in maze games:** Pac-Man, Donkey Kong, Mr. Do! and the other 36 maze games were built for a 4-way stick. With a d-pad or 8-way stick, a change of direction passes through a diagonal. Two settings fix that: `fourway=yes` makes only the newest direction count, and turn assist (`turnassist`, 0–50, default 20) remembers a quick tap briefly so it still turns at a junction (0 = off, as the arcade; each 10 adds 4 frames). Both can be set per game in its options.
+- **D-pads in maze games:** Pac-Man, Donkey Kong, Mr. Do! and the other 36 maze games were built for a 4-way stick. With a d-pad or 8-way stick, a change of direction passes through a diagonal. Everything is set up for an 8-way stick by default. For a d-pad, turn on `fourway=yes` (*System > Emulator settings > Controls and high scores*, or per game with *Joystick: 4-way*), which makes only the newest direction count, and turn assist (`turnassist`, 0–50, default 20) remembers a quick turn tap so it still turns at the next junction (0 = off, as the arcade; each 10 adds 6 frames, so 20 is about 0.2 s and 50 half a second). Built for d-pads such as the Gravis GamePad Pro: a thumb landing on the diagonal counts as a turn, and rolling back onto the way you were going doesn't cancel a turn you've just made. Both settings can be set per game in its options.
 
 ## Settings (`/opt/vantage/vantage.cfg`)
 
@@ -189,7 +209,7 @@ All original VAntAGE options remain (`scanlines`, `throttle`, `frameskip`, `vol`
 | `vsync` | yes | Tear-free picture; turns itself off on screens that aren't 60 Hz. |
 | `hiscore` | yes | Keep high scores between sessions in `hi/<game>.hi`. |
 | `attractsound` | yes | `no`: silent until COIN or START, and again after 60 s without input. |
-| `fourway` | yes | 4-way stick in the maze games. |
+| `fourway` | no | 4-way stick in the maze games (off: 8-way, the default). |
 | `fourwayall` | no | 4-way in every game. |
 | `turnassist` | 20 | Turn assist in 4-way games, 0–50. |
 | `scanlevel` | 25 | Scanline strength when scanlines are on without a strength (25 light ... 100 black gaps). |

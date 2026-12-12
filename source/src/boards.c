@@ -1,3 +1,4 @@
+#include "version.h"   /* 0.2: the release name from one place, not a compiler flag */
 #include "main.h"
 #include "vt_platform.h"
 extern int autoskip;
@@ -42,7 +43,7 @@ static CONFIGITEM configs[]=
    {&precalculate,"Generate Precalculated graphic files","precalc",0,1,0,0},
    {&flipxy,"Flip Screen","flipxy",0,0,0,0},
    {&scanlines,"Scanline video modes","scanlines",0,1,0,0},
-   {&vt_fourway,"4-way joystick in maze games such as Pac-Man: when two directions are held, the newest counts (Raspberry Pi port)","fourway",0,1,1,0},
+   {&vt_fourway,"4-way joystick in maze games such as Pac-Man: when two directions are held, the newest counts (Raspberry Pi port)","fourway",0,1,0,0},
    {&vt_fourwayall,"4-way joystick in every game, not only the maze games (Raspberry Pi port; the game menu sets this per game)","fourwayall",0,1,0,0},
    {&vt_attractsound,"Sound in attract mode (Raspberry Pi port, r39). Off: silent until COIN or START is pressed, and silent again after 60 seconds with no joystick or button input; the game menu sets this for all games or per game","attractsound",0,1,1,0},
    {&vt_hiscore,"Keep each game's high scores between sessions, in hi/<game>.hi (Raspberry Pi port)","hiscore",0,1,1,0},
@@ -4446,8 +4447,8 @@ pBOARD getboard(int argc,char **argv)
 
 
 
-//default to max volume
-   vol=15;
+//default to max volume - set in sound.c; vantage.cfg's vol= has been read by now
+//(0.2: setting it here again threw that away)
 
    if(argc>1)
    {
@@ -4728,7 +4729,7 @@ pBOARD getboard(int argc,char **argv)
 
 void banner(void)
 {
-   printf("pi-VAntAGE - Vertical ANTiquated Arcade Game Emulator for Raspberry Pi - Version %s\n",VERSION);
+   printf("pi-VAntAGE - Vertical ANTiquated Arcade Game Emulator for Raspberry Pi - Version %s\n",VT_RELEASE);
 }
 
 void setoptions(int argc,char **argv)

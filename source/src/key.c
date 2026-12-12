@@ -61,15 +61,23 @@ void mutalexlude(pBYTE pInKeys)
    passes through diagonals: rolling from right to up gives right+up for a
    moment, and Pac-Man's code then keeps going right.  As in MAME, when more
    than one direction is held in a 4-way game, only the newest counts.
-   Turn assist (setting turnassist, 0-50, 0 = off; frames = value * 2 / 5) keeps a direction
-   for a few frames after it is let go, so a quick tap just before a
-   junction still turns - the original needs the stick held at the junction,
-   which a d-pad tap easily misses.  Only the games below; the key states of
-   the keyboard and joystick code are left as they are (a filtered copy is
-   used).  fourwayall turns it on for any game (r23, from a game's menu
-   options). */
-int vt_fourway = 1;
-int vt_turnassist = 20;  /* r24: 0-50 scale; frames = value * 2 / 5 (20 = 8 frames) */
+   Turn assist (setting turnassist, 0-50, 0 = off) keeps a turn for a while
+   after it is let go, so a quick tap before a junction still turns - the
+   original needs the stick held at the junction, which a d-pad tap easily
+   misses.  Only the games below; the key states of the keyboard and joystick
+   code are left as they are (a filtered copy is used).  fourwayall turns it
+   on for any game (r23, from a game's menu options).
+
+   0.2, for d-pads such as the Gravis GamePad Pro:
+   - two directions that arrive in the same frame (a thumb landing on the
+     diagonal) count as a turn: the one across the way you were going wins,
+     where before Up/Down always beat Left/Right;
+   - a thumb rolling back onto the way you were going doesn't cancel a turn
+     tapped a moment before; any other direction does;
+   - a turn is remembered longer: frames = value * 3 / 5 (20 = 12 frames,
+     0.2 s; 50 = half a second), where before it was value * 2 / 5. */
+int vt_fourway = 0;      /* 0.2: off by default - an 8-way stick; fourway=yes for the maze games */
+int vt_turnassist = 20;  /* r24: 0-50 scale; 0.2: frames = value * 3 / 5 (20 = 12 frames) */
 #include "fourway.h"
 int vt_fourwayall = 0;   /* r23: 4-way in every game (set per game from the menu) */
 
@@ -84,28 +92,55 @@ static int is_fourway(void)
    return cached;
 }
 
+/* directions 0-3 = up, down, left, right: 0/1 and 2/3 share an axis */
+#define FW_ACROSS(a, b) ((a) >= 0 && (b) >= 0 && ((a) >> 1) != ((b) >> 1))
 static void fourway(pBYTE k)
 {
    static long frame;
    static long press_t[2][4], rel_t[2][4];
    static BYTE was[2][4];
-   int p, d;
+   static int travel[2] = { -1, -1 };     /* the last direction passed on */
+   static int from[2][4];                 /* the travel direction when each was pressed */
+   int p, d, window = (vt_turnassist * 3 + 2) / 5;
    frame++;
    for (p = 0; p < 2; p++) {
       int base = p ? K_PL2_UP : K_PL1_UP;    /* up, down, left, right */
-      int cand = -1, last = -1, out;
+      int cand = -1, tap = -1, out;
       for (d = 0; d < 4; d++) {
          BYTE held = k[base + d] == 128;
-         if (held && !was[p][d]) press_t[p][d] = frame;
+         if (held && !was[p][d]) { press_t[p][d] = frame; from[p][d] = travel[p]; }
          if (!held && was[p][d]) rel_t[p][d] = frame;
          was[p][d] = held;
-         if (held && (cand < 0 || press_t[p][d] > press_t[p][cand])) cand = d;
-         if (press_t[p][d] && (last < 0 || press_t[p][d] > press_t[p][last])) last = d;
       }
+      /* held: the newest counts; two pressed in the same frame - a thumb
+         landing on the diagonal - give the one across the way it was going */
+      for (d = 0; d < 4; d++) {
+         if (!was[p][d]) continue;
+         if (cand < 0 || press_t[p][d] > press_t[p][cand]) cand = d;
+         else if (press_t[p][d] == press_t[p][cand] && FW_ACROSS(d, from[p][d]) && !FW_ACROSS(cand, from[p][cand])) cand = d;
+      }
+      /* a thumb rolling back onto the way it came from, while the turn is
+         still held, keeps the turn for the assist's time */
+      if (cand >= 0 && window > 0 && frame - press_t[p][cand] <= window)
+         for (d = 0; d < 4; d++)
+            if (was[p][d] && d != cand && from[p][d] == cand && press_t[p][d] < press_t[p][cand] && FW_ACROSS(d, cand)) {
+               cand = d;
+               break;
+            }
       out = cand;
-      if (last >= 0 && !was[p][last] && vt_turnassist > 0 && frame - rel_t[p][last] <= (vt_turnassist * 2 + 2) / 5 &&
-          (cand < 0 || press_t[p][cand] < press_t[p][last]))
-         out = last;                         /* a tap that was just let go */
+      /* turn assist: the newest direction let go, if it was a change of way */
+      for (d = 0; d < 4; d++)
+         if (!was[p][d] && press_t[p][d] && (tap < 0 || press_t[p][d] > press_t[p][tap])) tap = d;
+      if (tap >= 0 && window > 0 && frame - rel_t[p][tap] <= window && tap != from[p][tap] &&
+          /* a one-frame brush of the diagonal while the way on stays held is a slip */
+          !(rel_t[p][tap] - press_t[p][tap] <= 1 && from[p][tap] >= 0 && was[p][from[p][tap]] &&
+            press_t[p][from[p][tap]] < press_t[p][tap])) {
+         int keep = 1;
+         for (d = 0; d < 4; d++)              /* only a newer press of another way cancels it */
+            if (was[p][d] && d != from[p][tap] && press_t[p][d] >= press_t[p][tap]) keep = 0;
+         if (keep) out = tap;
+      }
+      if (out >= 0) travel[p] = out;
       for (d = 0; d < 4; d++) k[base + d] = (d == out) ? 128 : 0;
    }
 }

@@ -4,6 +4,7 @@ Raspberry Pi port of Brian Lewis's VAntAGE 1.13p1. Builds r1 to r62 were test bu
 
 | Release | Date | Note |
 | --- | --- | --- |
+| 0.2 | 12 Dec 2026 | Emulator settings (vantage.cfg) in the System menu; kiosk mode; 8-way joystick by default; smoother d-pad turning; installer removes unneeded packages; volume and 4-way settings fixed |
 | 0.1 | 11 Dec 2026 | First numbered release, on GitHub; new Keith and Mick ships; Exile in a browser |
 | r62 | 11 Dec 2026 | Exile released under GPL-3.0-or-later |
 | r38–r61 | 11 Dec 2026 | Exile added (r38), then general game improvements and revisions |

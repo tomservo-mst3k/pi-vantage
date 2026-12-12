@@ -310,10 +310,11 @@ int exitmain(void)
    return 0;
 }
 
+extern int vt_kiosk;
 void uireadkeys(void)
 {
 
-   if(uikeys[K_UI])
+   if(uikeys[K_UI]&&!vt_kiosk)
    {
       uiactive=!uiactive;
       if(uiactive)

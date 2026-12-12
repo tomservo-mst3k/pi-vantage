@@ -98,6 +98,7 @@ static int set_hidemissing = 0;
 static char set_autostart[32] = "";
 static char set_lastgame[32] = "";
 static int set_pixelperfect = 0;
+static int set_kiosk = 0;        /* 0.2: kiosk mode - settings locked, System menu cut down */
 static int set_attractall = -1; /* r39: attract-mode sound for all games: -1 vantage.cfg, 0 off, 1 on */
 static int set_scanall = -1;    /* r14: scanlines for all games: -1 vantage.cfg, 0 off, 25..100 */
 static int set_saver = 10;      /* r14: screensaver after this many idle minutes (0 = never) */
@@ -181,11 +182,33 @@ static void trim(char *s) { size_t n = strlen(s); while (n && (s[n-1] == '\n' ||
 
 static int exists(const char *p) { struct stat st; return stat(p, &st) == 0; }
 
+/* 0.2: the ROM folder is "rompath=" in vantage.cfg (default "roms"),
+   so the menu looks where the emulator loads from */
+static char rom_dir[256] = "roms";
+static void read_rom_dir(void)
+{
+   FILE *f = fopen("vantage.cfg", "r");
+   char line[512];
+   if (!f) return;
+   while (fgets(line, sizeof line, f)) {
+      char *v = line;
+      while (*v == ' ' || *v == '\t') v++;
+      if (strncasecmp(v, "rompath", 7)) continue;
+      v += 7;
+      while (*v == ' ' || *v == '\t') v++;
+      if (*v++ != '=') continue;
+      while (*v == ' ' || *v == '\t') v++;
+      trim(v);
+      if (*v) snprintf(rom_dir, sizeof rom_dir, "%s", v);
+   }
+   fclose(f);
+}
+
 static int roms_present(const char *name)
 {
-   char p[300];
-   snprintf(p, sizeof p, "roms/%s.zip", name); if (exists(p)) return 1;
-   snprintf(p, sizeof p, "roms/%s", name);     if (exists(p)) return 1;
+   char p[600];
+   snprintf(p, sizeof p, "%s/%s.zip", rom_dir, name); if (exists(p)) return 1;
+   snprintf(p, sizeof p, "%s/%s", rom_dir, name);     if (exists(p)) return 1;
    return 0;
 }
 
@@ -245,6 +268,7 @@ static void load_cfg(void)
       if (sscanf(line, "rotdisplay=%d", &set_rotdisplay) == 1) continue;
       if (sscanf(line, "hidemissing=%d", &set_hidemissing) == 1) continue;
       if (sscanf(line, "pixelperfect=%d", &set_pixelperfect) == 1) continue;
+      if (sscanf(line, "kiosk=%d", &set_kiosk) == 1) continue;
       if (sscanf(line, "scanlines=%d", &set_scanall) == 1) continue;
       if (sscanf(line, "attractsound=%d", &set_attractall) == 1) continue;
       if (sscanf(line, "saver=%d", &set_saver) == 1) continue;
@@ -288,7 +312,7 @@ static void save_cfg(void)
    fprintf(f, "# VAntAGE frontend settings\nrotdisplay=%d\nhidemissing=%d\npixelperfect=%d\nsnapmode=%d\nfont=%s\nfontregular=%s\nautostart=%s\nlastgame=%s\n",
            set_rotdisplay, set_hidemissing, set_pixelperfect, set_autosnaps, set_font_bold, set_font_reg, set_autostart[0] ? set_autostart : "-",
            set_lastgame[0] ? set_lastgame : "-");
-   fprintf(f, "scanlines=%d\nsaver=%d\nsaverstyle=%d\nhidelaunch=%d\nassistscale=1\nattractsound=%d\n", set_scanall, set_saver, set_saverstyle, set_hidelaunch, set_attractall);
+   fprintf(f, "scanlines=%d\nsaver=%d\nsaverstyle=%d\nhidelaunch=%d\nassistscale=1\nattractsound=%d\nkiosk=%d\n", set_scanall, set_saver, set_saverstyle, set_hidelaunch, set_attractall, set_kiosk);
    for (i = 0; i < ngopts; i++)
       fprintf(f, "game %s %d %d %d %d %d %d %d %d\n", gopts[i].name, gopts[i].orient, gopts[i].scan, gopts[i].fskip, gopts[i].smooth, gopts[i].speed,
               gopts[i].joy, gopts[i].assist, gopts[i].asnd);
@@ -1071,7 +1095,7 @@ static void read_snap_dir(void)
 
 /* r23: the joystick defaults in vantage.cfg, to show what "default" means
    in a game's options */
-static int vcfg_fourway = 1, vcfg_fourwayall = 0, vcfg_turnassist = 20;
+static int vcfg_fourway = 0, vcfg_fourwayall = 0,   /* 0.2: 8-way by default */ vcfg_turnassist = 20;
 static int vcfg_scanlines = 0, vcfg_scanlevel = 25;
 static int vcfg_attract = 1;                          /* r39 */   /* r36: what "default" scanlines means */
 static void read_joy_defaults(void)
@@ -2250,6 +2274,7 @@ static void launch(GAME *g)
    if (set_pixelperfect) argv[n++] = "-pixelperfect";
    snprintf(rd, sizeof rd, "%d", set_rotdisplay);
    argv[n++] = "-rotdisplay"; argv[n++] = rd;
+   if (set_kiosk) argv[n++] = "-kiosk";   /* 0.2: no in-game Tab menu */
    argv[n] = NULL;
 
    snprintf(set_lastgame, sizeof set_lastgame, "%s", g->name);
@@ -2496,7 +2521,7 @@ static void draw_preview(GAME *g, SNAP *s, int bx, int by, int bw, int bh)
          text_draw(F_TINY, "not emulated yet", px + pw / 2, by + bh / 2 + text_h(F_TINY) / 2, 0x8090b0, 220, 1, 0);
       } else if (!g->have) {
          text_draw(F_SMALL, "ROMs not found", px + pw / 2, by + bh / 2 - text_h(F_SMALL), 0xd08080, 230, 1, 0);
-         snprintf(buf, sizeof buf, "roms/%s.zip", g->name);
+         snprintf(buf, sizeof buf, "%s/%s.zip", rom_dir, g->name);
          text_draw(F_TINY, buf, px + pw / 2, by + bh / 2 + 4, 0x8890a8, 220, 1, 0);
       } else if (dl_game >= 0 && !strcmp(games[dl_game].name, g->name)) {
          text_draw(F_SMALL, use_ttf ? "Downloading screenshot\xe2\x80\xa6" : "Downloading screenshot...", px + pw / 2, by + bh / 2 - text_h(F_SMALL) / 2, 0xc8d0ff, 230, 1, 0);
@@ -2785,8 +2810,9 @@ static void draw_footer(GAME *g)
    fill(0, H - bh, W, bh, 0x000000, 130);
    if (!g) legend = "Start: next tab     Esc: menu";
    else if (g->kind == 'R') legend = "Up/Down: browse     Start: next tab     Esc: menu";
-   else if (!g->have) legend = "Up/Down: browse     B2: options     Start: next tab     Esc: menu";
-   else legend = "B1: play     B2: options     Up/Down: browse     Left/Right: page     Start: next tab     Esc: menu";
+   else if (!g->have) legend = set_kiosk ? "Up/Down: browse     Start: next tab" : "Up/Down: browse     B2: options     Start: next tab     Esc: menu";
+   else legend = set_kiosk ? "B1: play     Up/Down: browse     Left/Right: page     Start: next tab"
+                           : "B1: play     B2: options     Up/Down: browse     Left/Right: page     Start: next tab     Esc: menu";
    {
       char fit[200];
       text_fit(F_TINY, legend, W - W / 20, fit, sizeof fit);
@@ -2886,6 +2912,9 @@ static void draw_main(int tab, int sel)
 static int cur_tab, cur_sel;
 
 static const char *menu_note;   /* small print under a menu */
+static const char *const *menu_notes;  /* 0.2: small print for each item instead */
+static int menu_lr;             /* 0.2: Left/Right return the item too, with menu_dir -1 / +1 */
+static int menu_dir;            /* 0.2: how the last item was chosen: 0 = B1, -1 Left, +1 Right */
 
 static int menu(const char *title, const char **items, int nitems, int sel)
 {
@@ -2895,7 +2924,7 @@ static int menu(const char *title, const char **items, int nitems, int sel)
       if (gen_poll()) dirty = 1;
       if (dl_poll()) dirty = 1;
       if (dirty) {
-         int fi = F_MED, chrome = text_h(F_BIG) * 2 + text_h(F_TINY) * (menu_note ? 4 : 2);
+         int fi = F_MED, chrome = text_h(F_BIG) * 2 + text_h(F_TINY) * (menu_note || menu_notes ? 4 : 2);
          int pw = W >= H ? W * 52 / 100 : W * 86 / 100, rowh = text_h(fi) * 3 / 2;
          /* r14: long menus fit the screen: tighter rows, then a smaller font */
          if (rowh * nitems + chrome > H * 95 / 100) rowh = (H * 95 / 100 - chrome) / nitems;
@@ -2905,6 +2934,8 @@ static int menu(const char *title, const char **items, int nitems, int sel)
          {  /* widen the panel for long items, up to nearly the full screen */
             int k, need = 0;
             for (k = 0; k < nitems; k++) { int tw = text_w(fi, items[k]) + text_w(fi, "  "); if (tw > need) need = tw; }
+            if (menu_notes)                     /* 0.2: room for each item's note too */
+               for (k = 0; k < nitems; k++) if (menu_notes[k]) { int tw = text_w(F_TINY, menu_notes[k]) * 9 / 10; if (tw > need) need = tw; }
             need = need * 10 / 9 + W / 25 + W / 20;
             if (need > pw) pw = need < W * 94 / 100 ? need : W * 94 / 100;
          }
@@ -2930,12 +2961,16 @@ static int menu(const char *title, const char **items, int nitems, int sel)
                text_draw(fi, fit, px + pw / 20 + W / 50, y + (rowh - text_h(fi)) / 2, i == sel ? 0xffffff : 0xb8c0d8, 255, 0, i == sel);
             }
          }
-         if (menu_note) {
-            char fit[200];
-            text_fit(F_TINY, menu_note, pw * 19 / 20, fit, sizeof fit);
-            text_draw(F_TINY, fit, W / 2, py + ph - text_h(F_TINY) * 7 / 2, 0x6f7a98, 220, 1, 0);
+         {
+            const char *note = menu_notes ? menu_notes[sel] : menu_note;
+            if (note && *note) {
+               char fit[300];
+               text_fit(F_TINY, note, pw * 19 / 20, fit, sizeof fit);
+               text_draw(F_TINY, fit, W / 2, py + ph - text_h(F_TINY) * 7 / 2, menu_notes ? 0x9aa6c8 : 0x6f7a98, 230, 1, 0);
+            }
          }
-         text_draw(F_TINY, "B1: select     B2 / Esc: back", W / 2, py + ph - text_h(F_TINY) * 3 / 2, 0x8890a8, 220, 1, 0);
+         text_draw(F_TINY, menu_lr ? "Left / Right: change     B1: next     B2 / Esc: back" : "B1: select     B2 / Esc: back",
+                   W / 2, py + ph - text_h(F_TINY) * 3 / 2, 0x8890a8, 220, 1, 0);
          end_frame();
          dirty = 0;
       }
@@ -2945,7 +2980,8 @@ static int menu(const char *title, const char **items, int nitems, int sel)
       dirty = 1;
       if (a == A_UP) sel = (sel + nitems - 1) % nitems;
       else if (a == A_DOWN) sel = (sel + 1) % nitems;
-      else if (a == A_OK) return sel;
+      else if (a == A_OK) { menu_dir = 0; return sel; }
+      else if (menu_lr && (a == A_LEFT || a == A_RIGHT)) { menu_dir = a == A_LEFT ? -1 : 1; return sel; }
       else if (a == A_OPT || a == A_BACK || a == A_MENU) return -1;
    }
 }
@@ -2955,15 +2991,17 @@ static int menu(const char *title, const char **items, int nitems, int sel)
         and typing works too when a keyboard is plugged in.  Kept in fe.cfg
         as "title <rom> <name>"; the catalogue's name is never changed. ---- */
 #define NAME_MAX_LEN 48
-static int rename_screen(GAME *g)
+/* 0.2: the on-screen keyboard on its own, for game names and folder names.
+   buf (at least maxlen + 1 bytes) holds the text going in and coming out;
+   the fourth action key puts back orig, labelled origlabel.  Returns 1 if
+   the player chose Save, 0 for Cancel. */
+static int text_entry(const char *title, const char *info, char *buf, int maxlen, const char *orig, const char *origlabel)
 {
    static const char *rows[6] = { "ABCDEFGHIJKLM", "NOPQRSTUVWXYZ", "abcdefghijklm", "nopqrstuvwxyz",
-                                  "0123456789.,-", "':!?&()/+#*\"@" };
-   static const char *acts[6] = { "Space", "Delete", "Clear", "Original", "Save", "Cancel" };
+                                  "0123456789.,-", "':!?&()/+#_\"@" };
+   const char *acts[6] = { "Space", "Delete", "Clear", origlabel, "Save", "Cancel" };
    enum { K_SPACE, K_DEL, K_CLEAR, K_ORIG, K_SAVE, K_CANCEL };
-   char buf[NAME_MAX_LEN + 1];
    int r = 0, c = 0, dirty = 1, result = -1;
-   snprintf(buf, sizeof buf, "%s", g->desc);
    text_mode = 1;
    while (result < 0) {
       int a, act = -1;
@@ -2980,10 +3018,9 @@ static int rename_screen(GAME *g)
          fill(0, 0, W, H, 0x000000, 150);
          panel(px, py, pw, ph, 0x0c1226, 250);
          frame_rect(px, py, pw, ph, 0x3a5bd8, 200, 2);
-         text_draw(F_BIG, "Rename game", W / 2, py + text_h(F_BIG) / 4, 0xf6c445, 255, 1, 1);
+         text_draw(F_BIG, title, W / 2, py + text_h(F_BIG) / 4, 0xf6c445, 255, 1, 1);
          y = py + text_h(F_BIG) * 3 / 2;
-         snprintf(line, sizeof line, "ROM set %s%soriginal name: %s", g->name, use_ttf ? "   \xc2\xb7   " : " - ", g->orig);
-         text_fit(F_TINY, line, pw * 92 / 100, fit, sizeof fit);
+         text_fit(F_TINY, info, pw * 92 / 100, fit, sizeof fit);
          text_draw(F_TINY, fit, W / 2, y, 0x8890a8, 230, 1, 0);
          y += text_h(F_TINY) * 2;
          /* the name so far, with a cursor */
@@ -2995,7 +3032,7 @@ static int rename_screen(GAME *g)
             while (*t && text_w(F_MED, t) > kw * 13 - W / 40) t++;
             text_draw(F_MED, t, gx + W / 80, y + (boxh - text_h(F_MED)) / 2, 0xffffff, 255, 0, 0);
          }
-         snprintf(line, sizeof line, "%d/%d", (int)strlen(buf), NAME_MAX_LEN);
+         snprintf(line, sizeof line, "%d/%d", (int)strlen(buf), maxlen);
          text_draw(F_TINY, line, gx + kw * 13, y + boxh + gap / 2, 0x6f7a98, 220, 2, 0);
          y += boxh + gap * 3;
          for (i = 0; i < 7; i++, y += kh + gap) {
@@ -3008,6 +3045,7 @@ static int rename_screen(GAME *g)
                if (on) frame_rect(x + gap / 2, y, w - gap, kh, 0xf6c445, 255, 2);
                {
                   int kf = i < 6 ? F_MED : text_w(F_SMALL, "Original") <= w - gap * 3 ? F_SMALL : F_TINY;   /* narrow screens */
+                  if (i == 6 && text_w(kf, k) > w - gap * 3) kf = F_TINY;
                   text_draw(kf, k, x + w / 2, y + (kh - text_h(kf)) / 2, on ? 0xffffff : i < 6 ? 0xd8dce8 : 0xf0d890, 255, 1, 0);
                }
             }
@@ -3050,28 +3088,38 @@ static int rename_screen(GAME *g)
       if (a == A_CHAR || act == K_SPACE) {
          size_t n = strlen(buf);
          char ch = a == A_CHAR ? text_char : ' ';
-         if (n < NAME_MAX_LEN && (ch != ' ' || (n && buf[n - 1] != ' '))) { buf[n] = ch; buf[n + 1] = 0; }
+         if ((int)n < maxlen && (ch != ' ' || (n && buf[n - 1] != ' '))) { buf[n] = ch; buf[n + 1] = 0; }
       }
       else if (act == K_DEL) { size_t n = strlen(buf); if (n) buf[n - 1] = 0; }
       else if (act == K_CLEAR) buf[0] = 0;
-      else if (act == K_ORIG) snprintf(buf, sizeof buf, "%s", g->orig);
+      else if (act == K_ORIG) snprintf(buf, (size_t)maxlen + 1, "%s", orig);
       else if (act == K_CANCEL) result = 0;
-      else if (act == K_SAVE) {
-         char *t = buf;
-         size_t n;
-         while (*t == ' ') t++;
-         n = strlen(t);
-         while (n && t[n - 1] == ' ') t[--n] = 0;
-         if (!*t) t = g->orig;                     /* an empty name: back to the original */
-         if (strcmp(t, g->desc)) {
-            snprintf(g->desc, sizeof g->desc, "%s", t);
-            say(0, strcmp(g->desc, g->orig) ? "Renamed: %s" : "Back to the original name: %s", g->desc);
-            result = 1;
-         } else result = 0;
-      }
+      else if (act == K_SAVE) result = 1;
    }
    text_mode = 0;
+   if (result > 0) {                   /* no spaces at either end */
+      char *t = buf;
+      size_t n;
+      while (*t == ' ') t++;
+      memmove(buf, t, strlen(t) + 1);
+      n = strlen(buf);
+      while (n && buf[n - 1] == ' ') buf[--n] = 0;
+   }
    return result > 0;
+}
+
+static int rename_screen(GAME *g)
+{
+   char buf[NAME_MAX_LEN + 1], info[200];
+   const char *t;
+   snprintf(buf, sizeof buf, "%s", g->desc);
+   snprintf(info, sizeof info, "ROM set %s%soriginal name: %s", g->name, use_ttf ? "   \xc2\xb7   " : " - ", g->orig);
+   if (!text_entry("Rename game", info, buf, NAME_MAX_LEN, g->orig, "Original")) return 0;
+   t = *buf ? buf : g->orig;            /* an empty name: back to the original */
+   if (!strcmp(t, g->desc)) return 0;
+   snprintf(g->desc, sizeof g->desc, "%s", t);
+   say(0, strcmp(g->desc, g->orig) ? "Renamed: %s" : "Back to the original name: %s", g->desc);
+   return 1;
 }
 
 static void options_screen(GAME *g)
@@ -3547,15 +3595,377 @@ static void shift_menu(void)
    }
 }
 
+/* ---- 0.2: Emulator settings - every option in vantage.cfg, changed with
+        the joystick.  Each change is written to vantage.cfg at once (only
+        that line; comments and other lines are kept) and used from the next
+        game.  Monitor rotation and pixel-perfect scaling are the same
+        settings as in the System menu, so the two always agree. ---- */
+enum { VO_BOOL, VO_NUM, VO_LIST, VO_DIR };
+enum { VG_PIC, VG_SND, VG_SPEED, VG_CTL, VG_DIR, VG_OTHER, VG_N };
+static const char *const vgroup[VG_N] = { "Picture", "Sound", "Speed and timing", "Controls and high scores", "Folders", "Other settings" };
+typedef struct {
+   const char *key, *label;
+   int type, def, lo, hi, step;          /* VO_NUM: lo..hi in steps */
+   const int *vals; const char *const *names; int nv;   /* VO_LIST */
+   const char *unit, *tdef, *note;
+   int group;
+} VOPT;
+static const int vl_rot[] = { 0, 90, 180, 270 }, vl_lvl[] = { 25, 50, 75, 100 }, vl_01[] = { 0, 1 };
+static const int vl_srate[] = { 11025, 22050, 44100 }, vl_arate[] = { 22050, 44100, 48000 }, vl_pace[] = { 0, 1, 2 };
+static const int vl_joy[] = { 0, 1, 2, 3, 4, 5, 6, 7 };
+static const char *const vn_card[] = { "silent", "on (SDL audio)" };
+static const char *const vn_onoff[] = { "off", "on" };
+static const char *const vn_pace[] = { "auto", "60 Hz timer", "display vsync" };
+static const char *const vn_joy[] = { "none", "2 buttons", "4 buttons", "6 buttons", "8 buttons", "SideWinder", "GamePad Pro", "PSX pad" };
+#define VBOOL(k, l, d, n, g)            { k, l, VO_BOOL, d, 0, 1, 1, 0, 0, 0, "", 0, n, g }
+#define VNUM(k, l, d, lo, hi, st, u, n, g) { k, l, VO_NUM, d, lo, hi, st, 0, 0, 0, u, 0, n, g }
+#define VLIST(k, l, d, v, nm, u, n, g)  { k, l, VO_LIST, d, 0, 0, 0, v, nm, (int)(sizeof v / sizeof v[0]), u, 0, n, g }
+#define VDIR(k, l, d, n)                { k, l, VO_DIR, 0, 0, 0, 0, 0, 0, 0, "", d, n, VG_DIR }
+static const VOPT vopts[] = {
+   VBOOL("fullscreen", "Fullscreen", 1, "Off: a window, when running on a desktop.", VG_PIC),
+   VBOOL("pixelperfect", "Pixel-perfect scaling", 0, "Whole-number sizes only: even lines, but often a smaller picture.", VG_PIC),
+   VBOOL("smooth", "Smoothing", 0, "Bilinear filtering when the picture is scaled. A game's own options win.", VG_PIC),
+   VBOOL("aspect", "4:3 arcade monitor shape", 1, "Off: square pixels.", VG_PIC),
+   VLIST("rotdisplay", "Monitor rotation", 0, vl_rot, 0, "\xc2\xb0", "Turns the whole picture, for a cabinet with a rotated screen.", VG_PIC),
+   VBOOL("vsync", "VSync", 1, "Tear-free picture; turns itself off on screens that aren't 60 Hz.", VG_PIC),
+   VBOOL("scanlines", "Scanlines", 0, "Dark gaps between the lines, like an arcade monitor.", VG_PIC),
+   VLIST("scanlevel", "Scanline strength", 25, vl_lvl, 0, "%", "25 = light, 100 = black gaps.", VG_PIC),
+   VBOOL("origrotate", "Original rotation", 0, "Draw games as the arcade board did (for a monitor on its side).", VG_PIC),
+   VBOOL("ror", "Rotate right", 0, "Turn games a quarter right.", VG_PIC),
+   VBOOL("rol", "Rotate left", 0, "Turn games a quarter left.", VG_PIC),
+   VBOOL("scale", "Scale tall games to fit", 0, "Squeeze tall vertical games onto the screen.", VG_PIC),
+   VBOOL("crop", "Crop tall games to fit", 0, "Cut the edges of tall vertical games to fit the screen.", VG_PIC),
+   VBOOL("background", "Background graphics", 1, "Backgrounds in games that have them.", VG_PIC),
+   VLIST("soundcard", "Sound", 1, vl_01, vn_card, "", "Silent turns all sound off.", VG_SND),
+   VNUM("vol", "Volume", 15, 0, 15, 1, "", "0 to 15.", VG_SND),
+   VBOOL("soundpace", "Sound paces the game", 1, "About 58.8 frames/s, as DOS VAntAGE. Off: exactly 60, locked to the screen.", VG_SND),
+   VLIST("soundfilter", "Cabinet speaker filter", 1, vl_01, vn_onoff, "", "A gentle low-pass, like an arcade cabinet's amplifier and speaker.", VG_SND),
+   VLIST("samplerate", "Sample rate", 22050, vl_srate, 0, " Hz", "The rate the sound chips are made at. Lower is lighter on a Pi Zero.", VG_SND),
+   VLIST("audiorate", "Sound device rate", 48000, vl_arate, 0, " Hz", "48000 suits HDMI and the headphone jack.", VG_SND),
+   VBOOL("attractsound", "Attract-mode sound", 1, "Off: silent until COIN or START. A game's own options win.", VG_SND),
+   VBOOL("throttle", "Throttle", 1, "Hold games to arcade speed. Off: as fast as the Pi can go.", VG_SPEED),
+   VNUM("speed", "Game speed", 100, 50, 200, 5, "%", "100 = arcade speed. A game's own options win.", VG_SPEED),
+   VLIST("pacing", "Frame pacing", 0, vl_pace, vn_pace, "", "Auto: the screen paces games on a 60 Hz display, else a timer.", VG_SPEED),
+   VBOOL("autoskip", "Skip late frames", 1, "Skip drawing a late frame (up to 3 in a row) to keep full speed.", VG_SPEED),
+   VNUM("frameskip", "Frame skip", 0, 0, 11, 1, "", "Frames not drawn, 0 to 11. A game's own options win.", VG_SPEED),
+   VBOOL("fourway", "4-way joystick in maze games", 0, "On: Pac-Man and the other maze games take one direction at a time.", VG_CTL),
+   VBOOL("fourwayall", "4-way joystick in every game", 0, "4-way in all games, not only the maze games.", VG_CTL),
+   VNUM("turnassist", "Turn assist", 20, 0, 50, 5, "", "How long a quick d-pad turn is remembered (0 = off, as the arcade).", VG_CTL),
+   VBOOL("hiscore", "Keep high scores", 1, "Save each game's high score table between sessions.", VG_CTL),
+   VDIR("rompath", "ROM sets", "roms", "Where the ROM zips are. The menu looks there too."),
+   VDIR("samples", "Samples", "sounds", "Where MAME-style sample sets are."),
+   VDIR("snap", "F12 screenshots", "snapshot", "Where F12 saves screenshots taken in a game."),
+   VBOOL("precalc", "Precalculated graphics", 0, "Write precalculated graphics files for the games that use them.", VG_OTHER),
+   VBOOL("vesa", "VESA video modes", 1, "Original DOS setting; no effect on the Pi.", VG_OTHER),
+   VBOOL("vertscan", "Vertical scanlines", 0, "Original DOS setting; no effect on the Pi.", VG_OTHER),
+   VBOOL("arcade", "Arcade monitor mode", 0, "Original DOS setting; no effect on the Pi.", VG_OTHER),
+   VNUM("centerx", "Centre screen, across", 0, -32, 32, 1, "", "Original DOS setting; no effect on the Pi.", VG_OTHER),
+   VNUM("centery", "Centre screen, down", 0, -32, 32, 1, "", "Original DOS setting; no effect on the Pi.", VG_OTHER),
+   VLIST("joy", "Joystick type", 0, vl_joy, vn_joy, "", "Original DOS setting; the Pi finds pads itself.", VG_OTHER),
+   { 0 }
+};
+
+/* "key = value" lines of vantage.cfg, the key matched exactly, as the
+   emulator reads them */
+static int vcfg_keyis(const char *line, const char *key)
+{
+   size_t n = strlen(key);
+   while (*line == ' ' || *line == '\t') line++;
+   if (*line == '#' || strncasecmp(line, key, n)) return 0;
+   line += n;
+   while (*line == ' ' || *line == '\t') line++;
+   return *line == '=';
+}
+static int vcfg_get(const char *key, char *out, size_t n)
+{
+   FILE *f = fopen("vantage.cfg", "r");
+   char line[600];
+   int found = 0;
+   if (!f) return 0;
+   while (fgets(line, sizeof line, f)) {
+      char *v;
+      if (!vcfg_keyis(line, key)) continue;
+      v = strchr(line, '=') + 1;
+      while (*v == ' ' || *v == '\t') v++;
+      trim(v);
+      snprintf(out, n, "%s", v);         /* the last one counts, as in the emulator */
+      found = 1;
+   }
+   fclose(f);
+   return found;
+}
+/* change one line, keeping the rest of the file; written to a new file
+   first, so a power cut can't leave half a vantage.cfg */
+static int vcfg_put(const char *key, const char *val, const char *comment)
+{
+   FILE *f = fopen("vantage.cfg", "r"), *o = fopen("vantage.cfg.new", "w");
+   char line[600];
+   int done = 0, ok;
+   if (!o) { if (f) fclose(f); return 0; }
+   if (f) {
+      while (fgets(line, sizeof line, f)) {
+         size_t n = strlen(line);
+         if (vcfg_keyis(line, key)) {
+            if (!done) fprintf(o, "%s=%s\n", key, val);   /* a second copy goes */
+            done = 1;
+            continue;
+         }
+         fputs(line, o);
+         if (n && line[n - 1] != '\n') fputc('\n', o);
+      }
+      fclose(f);
+   }
+   if (!done) fprintf(o, "\n#%s\n%s=%s\n", comment, key, val);
+   ok = fflush(o) == 0 && fsync(fileno(o)) == 0;
+   if (fclose(o) != 0) ok = 0;
+   if (!ok || rename("vantage.cfg.new", "vantage.cfg") != 0) { unlink("vantage.cfg.new"); return 0; }
+   return 1;
+}
+
+static const VOPT *vopt_find(const char *key)
+{
+   int i;
+   for (i = 0; vopts[i].key; i++) if (!strcmp(vopts[i].key, key)) return &vopts[i];
+   return &vopts[0];
+}
+static int vopt_val(const VOPT *o)
+{
+   char v[64];
+   if (!strcmp(o->key, "rotdisplay")) return set_rotdisplay;       /* the System menu's */
+   if (!strcmp(o->key, "pixelperfect")) return set_pixelperfect;
+   if (!vcfg_get(o->key, v, sizeof v)) return o->def;
+   if (o->type == VO_BOOL) return !strcasecmp(v, "yes");             /* as the emulator: anything else is no */
+   return atoi(v);
+}
+static void vopt_text(const VOPT *o, int v, char *out, size_t n)
+{
+   int i;
+   if (o->type == VO_BOOL) { snprintf(out, n, "%s", v ? "on" : "off"); return; }
+   if (o->type == VO_LIST && o->names)
+      for (i = 0; i < o->nv; i++) if (o->vals[i] == v) { snprintf(out, n, "%s", o->names[i]); return; }
+   snprintf(out, n, "%d%s", v, o->unit);
+}
+static int vopt_store(const VOPT *o, int v)
+{
+   char s[32];
+   if (!strcmp(o->key, "rotdisplay")) { set_rotdisplay = v; save_cfg(); }
+   if (!strcmp(o->key, "pixelperfect")) { set_pixelperfect = v; save_cfg(); }
+   if (o->type == VO_BOOL) snprintf(s, sizeof s, "%s", v ? "yes" : "no");
+   else snprintf(s, sizeof s, "%d", v);
+   return vcfg_put(o->key, s, o->label);
+}
+static int list_stale;          /* the game list needs building again (ROM folder changed) */
+static void vopt_folder(const VOPT *o)
+{
+   char cur[101], info[200];
+   struct stat st;
+   if (!vcfg_get(o->key, cur, sizeof cur) || !*cur) snprintf(cur, sizeof cur, "%s", o->tdef);
+   snprintf(info, sizeof info, "%s%sa folder name, or a path such as /media/usb/roms%sdefault: %s", o->label,
+            use_ttf ? "   \xc2\xb7   " : " - ", use_ttf ? "   \xc2\xb7   " : " - ", o->tdef);
+   if (!text_entry(o->label, info, cur, 100, o->tdef, "Default")) return;
+   if (!*cur) snprintf(cur, sizeof cur, "%s", o->tdef);
+   if (!vcfg_put(o->key, cur, o->label)) { say(1, "Couldn't save vantage.cfg (folder not writable?)"); return; }
+   if (!strcmp(o->key, "snap")) snprintf(snap_dir, sizeof snap_dir, "%s", cur);
+   if (!strcmp(o->key, "rompath")) {
+      int i;
+      snprintf(rom_dir, sizeof rom_dir, "%s", cur);
+      for (i = 0; i < ngames; i++)
+         if (games[i].kind == 'S') games[i].have = roms_present(games[i].name) || (games[i].parent[0] && roms_present(games[i].parent));
+      list_stale = 1;
+   }
+   if (stat(cur, &st) != 0 || !S_ISDIR(st.st_mode)) say(1, "Saved, but there's no folder %s yet", cur);
+   else say(0, "%s: %s", o->label, cur);
+}
+/* Left/Right step one value and stop at the ends; B1 steps on and goes
+   round, so B1 alone reaches every value */
+static void vopt_change(const VOPT *o, int dir)
+{
+   int v = vopt_val(o), nv = v;
+   if (o->type == VO_DIR) { vopt_folder(o); return; }
+   if (o->type == VO_BOOL) nv = !v;
+   else if (o->type == VO_LIST) {
+      int i, at = -1;
+      for (i = 0; i < o->nv; i++) if (o->vals[i] == v) at = i;
+      if (at < 0) { for (i = 0; i < o->nv && o->vals[i] < v; i++) ; at = dir < 0 ? i : i - 1; }  /* a value set by hand */
+      at += dir < 0 ? -1 : 1;
+      if (dir == 0) at = (at + o->nv) % o->nv;
+      else if (at < 0 || at >= o->nv) return;
+      nv = o->vals[at];
+   } else {
+      int b = v - (((v - o->lo) % o->step) + o->step) % o->step;   /* round onto a step */
+      nv = dir < 0 ? (b < v ? b : v - o->step) : b + o->step;
+      if (dir == 0 && nv > o->hi) nv = o->lo;
+      if (nv < o->lo) nv = o->lo;
+      if (nv > o->hi) nv = o->hi;
+   }
+   if (nv == v) return;
+   if (!vopt_store(o, nv)) say(1, "Couldn't save vantage.cfg (folder not writable?)");
+}
+
+static void vcfg_group(int grp)
+{
+   static char items[24][128], notes[24][200];
+   const char *ip[25], *np[25];
+   int idx[24], n = 0, sel = 0, i;
+   for (i = 0; vopts[i].key && n < 24; i++) if (vopts[i].group == grp) idx[n++] = i;
+   for (;;) {
+      read_joy_defaults();
+      for (i = 0; i < n; i++) {
+         const VOPT *o = &vopts[idx[i]];
+         char vt[64], dt[64];
+         const char *over = NULL;
+         if (o->type == VO_DIR) {
+            if (!vcfg_get(o->key, vt, sizeof vt) || !*vt) snprintf(vt, sizeof vt, "%s", o->tdef);
+            snprintf(dt, sizeof dt, "%s", o->tdef);
+         } else {
+            vopt_text(o, vopt_val(o), vt, sizeof vt);
+            vopt_text(o, o->def, dt, sizeof dt);
+         }
+         if ((!strcmp(o->key, "scanlines") || !strcmp(o->key, "scanlevel")) && set_scanall >= 0) over = "Scanlines, all games";
+         if (!strcmp(o->key, "attractsound") && set_attractall >= 0) over = "Attract sound, all games";
+         snprintf(items[i], sizeof items[i], "%s: %s%s", o->label, vt, over ? "  (overridden)" : "");
+         if (over) snprintf(notes[i], sizeof notes[i], "System > %s is set, so it wins: choose \"as vantage.cfg\" there to use this.", over);
+         else snprintf(notes[i], sizeof notes[i], "%s  Default: %s.", o->note, dt);
+         ip[i] = items[i];
+         np[i] = notes[i];
+      }
+      ip[n] = "Back";
+      np[n] = "";
+      menu_lr = 1;
+      menu_notes = np;
+      sel = menu(vgroup[grp], ip, n + 1, sel);
+      menu_lr = 0;
+      menu_notes = NULL;
+      if (sel < 0 || sel == n) return;
+      if (vopts[idx[sel]].type == VO_DIR && menu_dir) continue;   /* folders open with B1 only */
+      vopt_change(&vopts[idx[sel]], menu_dir);
+   }
+}
+
+static void vcfg_reset(void)
+{
+   static const char *yn[2] = { "No, keep them", "Yes, back to the defaults" };
+   int i, ok = 1;
+   char line[600];
+   FILE *f, *o;
+   menu_note = "Monitor rotation is kept. The old file is kept as vantage.cfg.old";
+   i = menu("Reset vantage.cfg settings?", yn, 2, 0);
+   menu_note = NULL;
+   if (i != 1) return;
+   if ((f = fopen("vantage.cfg", "r")) != NULL) {        /* a copy of the old settings */
+      if ((o = fopen("vantage.cfg.old", "w")) != NULL) {
+         while (fgets(line, sizeof line, f)) fputs(line, o);
+         fclose(o);
+      }
+      fclose(f);
+   }
+   for (i = 0; vopts[i].key; i++) {
+      const VOPT *v = &vopts[i];
+      if (!strcmp(v->key, "rotdisplay")) continue;
+      if (v->type == VO_DIR) ok &= vcfg_put(v->key, v->tdef, v->label);
+      else ok &= vopt_store(v, v->def);
+   }
+   snprintf(snap_dir, sizeof snap_dir, "snapshot");
+   if (strcmp(rom_dir, "roms")) {
+      snprintf(rom_dir, sizeof rom_dir, "roms");
+      for (i = 0; i < ngames; i++)
+         if (games[i].kind == 'S') games[i].have = roms_present(games[i].name) || (games[i].parent[0] && roms_present(games[i].parent));
+      list_stale = 1;
+   }
+   if (ok) say(0, "vantage.cfg settings are back to the defaults");
+   else say(1, "Couldn't save vantage.cfg (folder not writable?)");
+}
+
+static void vcfg_menu(void)
+{
+   const char *items[VG_N + 2];
+   int i, sel = 0;
+   for (;;) {
+      for (i = 0; i < VG_N; i++) items[i] = vgroup[i];
+      items[VG_N] = "Reset all to defaults";
+      items[VG_N + 1] = "Back";
+      menu_note = "Saved in vantage.cfg at once and used from the next game.";
+      sel = menu("Emulator settings", items, VG_N + 2, sel);
+      menu_note = NULL;
+      if (sel < 0 || sel == VG_N + 1) return;
+      if (sel == VG_N) vcfg_reset();
+      else vcfg_group(sel);
+   }
+}
+
+/* 0.2: kiosk mode.  Locking is one confirmation; unlocking takes a code on
+   the joystick (Up, Up, Down, Down, then B1), so a player pressing buttons
+   can't undo it by accident.  Without the code: kiosk=0 in fe.cfg. */
+static void kiosk_lock(void)
+{
+   static const char *yn[2] = { "No, keep the settings open", "Yes, lock the settings" };
+   menu_note = "Only Return to games and this switch stay in the System menu.";
+   if (menu("Turn on kiosk mode?", yn, 2, 0) == 1) {
+      set_kiosk = 1;
+      save_cfg();
+      mlog("kiosk mode on");
+      say(0, "Kiosk mode on: settings are locked");
+   }
+   menu_note = NULL;
+}
+static int kiosk_unlock(void)
+{
+   static const int code[5] = { A_UP, A_UP, A_DOWN, A_DOWN, A_OK };
+   int at = 0, dirty = 1;
+   Uint32 t0 = SDL_GetTicks();
+   for (;;) {
+      int a;
+      if (dirty) {
+         int pw = W >= H ? W * 52 / 100 : W * 86 / 100, ph = text_h(F_BIG) * 2 + text_h(F_MED) * 3 + text_h(F_TINY) * 3;
+         int px = (W - pw) / 2, py = (H - ph) / 2;
+         begin_frame();
+         draw_main(cur_tab, cur_sel);
+         fill(0, 0, W, H, 0x000000, 150);
+         panel(px, py, pw, ph, 0x0c1226, 235);
+         frame_rect(px, py, pw, ph, 0x3a5bd8, 200, 2);
+         text_draw(F_BIG, "Settings are locked", W / 2, py + text_h(F_BIG) / 3, 0xf6c445, 255, 1, 1);
+         text_draw(F_MED, "Enter the unlock code with the joystick", W / 2, py + text_h(F_BIG) * 2, 0xd8dce8, 255, 1, 0);
+         text_draw(F_TINY, "B2 / Esc: back", W / 2, py + ph - text_h(F_TINY) * 3 / 2, 0x8890a8, 220, 1, 0);
+         end_frame();
+         dirty = 0;
+      }
+      a = wait_action();
+      if (!running) return 0;
+      if (a == A_NONE) {
+         if (SDL_GetTicks() - t0 > 30000) return 0;   /* left alone: back to the games */
+         SDL_Delay(15);
+         continue;
+      }
+      t0 = SDL_GetTicks();
+      if (a == A_OPT || a == A_BACK || a == A_MENU) return 0;
+      if (a == code[at]) {
+         if (++at == 5) {
+            set_kiosk = 0;
+            save_cfg();
+            mlog("kiosk mode off (unlocked from the pad)");
+            say(0, "Kiosk mode off: settings unlocked");
+            return 1;
+         }
+      } else at = a == code[0] ? 1 : 0;
+   }
+}
+
 static void system_menu(void)
 {
    static const char *modes[4] = { "off", "make from the game", "download", "download, else make" };
    static const char *styles[3] = { "slideshow of screenshots", "dim the menu", "blank screen" };
    static const int mins[] = { 0, 1, 2, 5, 10, 15, 30, 60 };
    char rot[48], pp[80], as[80], dl[64], mk[64], sa[80], sv[64], ss[64], hl[64], at[80], t[48];
-   const char *items[18];
+   const char *items[20];
    int sel = 0;
    for (;;) {
+      if (set_kiosk) {                 /* 0.2: kiosk mode - nothing else shows */
+         static const char *kitems[2] = { "Return to games", "Kiosk mode: on (settings locked)" };
+         menu_note = NULL;
+         sel = menu("System", kitems, 2, 0);
+         if (sel == 1 && kiosk_unlock()) { sel = 0; continue; }
+         return;
+      }
       snprintf(rot, sizeof rot, "Monitor rotation: %d", set_rotdisplay);
       snprintf(pp, sizeof pp, "Pixel-perfect scaling: %s", set_pixelperfect ? "on (whole sizes, can be small)" : "off (fill the screen)");
       snprintf(as, sizeof as, "Auto screenshots: %s", modes[set_autosnaps & 3]);
@@ -3577,21 +3987,23 @@ static void system_menu(void)
       items[1] = "Configure joystick";
       items[2] = "Reset joystick settings";
       items[3] = "SHIFT functions";
-      items[4] = rot;
-      items[5] = pp;
-      items[6] = sa;
-      items[7] = at;
-      items[8] = sv;
-      items[9] = ss;
-      items[10] = hl;
-      items[11] = as;
-      items[12] = dl;
-      items[13] = mk;
-      items[14] = "Exit to Linux";
-      items[15] = "Reboot";
-      items[16] = "Shut down";
+      items[4] = "Emulator settings (vantage.cfg)";   /* 0.2 */
+      items[5] = rot;
+      items[6] = pp;
+      items[7] = sa;
+      items[8] = at;
+      items[9] = sv;
+      items[10] = ss;
+      items[11] = hl;
+      items[12] = as;
+      items[13] = dl;
+      items[14] = mk;
+      items[15] = "Kiosk mode: off";   /* 0.2 */
+      items[16] = "Exit to Linux";
+      items[17] = "Reboot";
+      items[18] = "Shut down";
       menu_note = ADB_CREDIT;
-      sel = menu("System", items, 17, sel);
+      sel = menu("System", items, 19, sel);
       menu_note = NULL;
       if (sel <= 0) return;
       if (sel == 1) { joystick_setup(); continue; }
@@ -3610,40 +4022,42 @@ static void system_menu(void)
          continue;
       }
       if (sel == 3) { shift_menu(); continue; }
-      if (sel == 4) { set_rotdisplay = (set_rotdisplay + 90) % 360; save_cfg(); }
-      if (sel == 5) { set_pixelperfect ^= 1; save_cfg(); }
-      if (sel == 6) { set_scanall = scan_next(set_scanall); save_cfg(); }
-      if (sel == 7) { set_attractall = set_attractall < 0 ? 0 : set_attractall == 0 ? 1 : -1; save_cfg(); }
-      if (sel == 8) {
+      if (sel == 4) { vcfg_menu(); continue; }
+      if (sel == 5) { set_rotdisplay = (set_rotdisplay + 90) % 360; save_cfg(); vopt_store(vopt_find("rotdisplay"), set_rotdisplay); }
+      if (sel == 6) { set_pixelperfect ^= 1; save_cfg(); vopt_store(vopt_find("pixelperfect"), set_pixelperfect); }
+      if (sel == 7) { set_scanall = scan_next(set_scanall); save_cfg(); }
+      if (sel == 8) { set_attractall = set_attractall < 0 ? 0 : set_attractall == 0 ? 1 : -1; save_cfg(); }
+      if (sel == 9) {
          int m, nm = (int)(sizeof mins / sizeof mins[0]);
          for (m = 0; m < nm && mins[m] != set_saver; m++) ;
          set_saver = mins[(m + 1) % nm];
          save_cfg();
       }
-      if (sel == 9) { set_saverstyle = (set_saverstyle + 1) % 3; save_cfg(); }
-      if (sel == 10) {
+      if (sel == 10) { set_saverstyle = (set_saverstyle + 1) % 3; save_cfg(); }
+      if (sel == 11) {
          set_hidelaunch ^= 1; save_cfg();
          if (set_hidelaunch) con_hide(); else con_show();
       }
-      if (sel == 11) { set_autosnaps = (set_autosnaps + 1) & 3; save_cfg(); }
-      if (sel == 12) {
+      if (sel == 12) { set_autosnaps = (set_autosnaps + 1) & 3; save_cfg(); }
+      if (sel == 13) {
          if (dl_busy()) dl_stop();
          else { dl_queue_all(1); dl_poll(); }
          return;
       }
-      if (sel == 13) {
+      if (sel == 14) {
          if (gen_busy() || gen_qn) { gen_qn = 0; gen_stop(); gen_total = gen_done = 0; }
          else { gen_queue_all(); gen_poll(); }
          return;
       }
-      if (sel == 14) { set_exit_why(0, "Exit to Linux chosen in the System menu"); running = 0; return; }
-      if (sel == 15 || sel == 16) {
+      if (sel == 15) { kiosk_lock(); if (set_kiosk) return; continue; }
+      if (sel == 16) { set_exit_why(0, "Exit to Linux chosen in the System menu"); running = 0; return; }
+      if (sel == 17 || sel == 18) {
          gen_qn = 0; gen_stop(); dl_stop();
          save_cfg();
          video_close();
-         mlog("%s chosen in the System menu", sel == 15 ? "Reboot" : "Shut down");
-         if (system(sel == 15 ? "sudo -n /sbin/reboot" : "sudo -n /sbin/poweroff") != 0 &&
-             system(sel == 15 ? "systemctl reboot" : "systemctl poweroff") != 0) { }
+         mlog("%s chosen in the System menu", sel == 17 ? "Reboot" : "Shut down");
+         if (system(sel == 17 ? "sudo -n /sbin/reboot" : "sudo -n /sbin/poweroff") != 0 &&
+             system(sel == 17 ? "systemctl reboot" : "systemctl poweroff") != 0) { }
          exit(0);
       }
    }
@@ -3679,9 +4093,14 @@ int main(int argc, char **argv)
       sigaction(SIGINT, &sa, NULL); sigaction(SIGTERM, &sa, NULL); sigaction(SIGHUP, &sa, NULL);
    }
    srand((unsigned)time(NULL) ^ (unsigned)getpid());
+   read_rom_dir();                      /* 0.2: before the catalogue checks for ROMs */
    load_catalogue();
    load_cfg();
    read_snap_dir();
+   {  /* 0.2: pixel-perfect on in vantage.cfg is on - the System menu shows it so */
+      char v[16];
+      if (vcfg_get("pixelperfect", v, sizeof v) && !strcasecmp(v, "yes") && !set_pixelperfect) { set_pixelperfect = 1; save_cfg(); }
+   }
    jcfg_load();
    fast_anim = getenv("VANTAGE_FE_KEYS") != NULL || getenv("VANTAGE_FE_SHOT") != NULL;
    if (!ngames) { fprintf(stderr, "vantage-menu: vantage-games.txt not found\n"); return 1; }
@@ -3799,6 +4218,7 @@ int main(int argc, char **argv)
          }
          break;
       case A_OPT:
+         if (set_kiosk) { say(0, "Settings are locked (kiosk mode)"); break; }
          if (nlist && games[list[sel]].kind == 'S') {
             int gi = list[sel], k;
             options_screen(&games[gi]);
@@ -3806,7 +4226,10 @@ int main(int argc, char **argv)
             for (k = 0; k < nlist; k++) if (list[k] == gi) { sel = k; break; }
          }
          break;
-      case A_MENU: if (running) system_menu(); break;
+      case A_MENU:
+         if (running) system_menu();
+         if (list_stale) { list_stale = 0; build_list(tab); if (sel >= nlist) sel = nlist ? nlist - 1 : 0; }   /* 0.2: ROM folder changed */
+         break;
       default:
          if (!dirty) SDL_Delay(15);
          break;

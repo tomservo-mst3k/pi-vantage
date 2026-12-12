@@ -215,6 +215,7 @@ FILE *frecord;
 FILE *fplayback;
 int upd=TRUE;
 int precalculate=FALSE;
+int vt_kiosk=0;          /* 0.2: -kiosk - no in-game Tab menu, so nothing can be changed */
 void sndtest(void);
 int main(int argc,char **argv)
 {
@@ -1132,7 +1133,8 @@ static void vt_parse_args(int argc,char **argv,int pass)
       }
       if(!strcmp(argv[i],"-frames")||!strcmp(argv[i],"-dump")||!strcmp(argv[i],"-dumpdir")||!strcmp(argv[i],"-datadir")||!strcmp(argv[i],"-snapshot"))
          { if(!strcmp(argv[i],"-snapshot")) soundcard=0; i++; continue; }
-      if(!strcmp(argv[i],"-window")) vt_fullscreen=0;
+      if(!strcmp(argv[i],"-kiosk")) vt_kiosk=1;   /* 0.2: the game menu is in kiosk mode */
+      else if(!strcmp(argv[i],"-window")) vt_fullscreen=0;
       else if(!strcmp(argv[i],"-fullscreen")) vt_fullscreen=1;
       else if(!strcmp(argv[i],"-headless")) soundcard=0;
       else if(!strcmp(argv[i],"-nosound")) soundcard=0;

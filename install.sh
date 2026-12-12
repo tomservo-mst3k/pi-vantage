@@ -4,7 +4,17 @@
 #   ./install.sh                 install to /opt/vantage for the current user
 #   ./install.sh --autostart     ...and start the game menu on boot (console, no desktop needed)
 #   ./install.sh --build         compile from source instead of using the prebuilt binaries
+#   ./install.sh --remove-build-tools   with the prebuilt binaries: let apt remove the compiler
+#                                and SDL headers an earlier --build installed (kept if anything
+#                                else needs them)
+#   ./install.sh --no-autoremove leave packages that are no longer needed alone
 #   ./install.sh --uninstall-autostart
+#
+# Packages: the installer remembers which packages it installed itself (in
+# /opt/vantage/.installed-packages). When one is no longer needed - the build
+# tools after switching back to the prebuilt binaries - it is handed back to
+# apt, and "apt-get autoremove" removes it and anything else no longer needed.
+# Packages you installed yourself are never removed.
 #
 # Prebuilt binaries are for 32-bit Raspberry Pi OS (armhf: Pi Zero/Zero W/1/2/3/4).
 # On 64-bit Raspberry Pi OS (Pi Zero 2 W, 3, 4, 5) or a PC the installer builds from source.
@@ -12,11 +22,14 @@ set -e
 DEST=/opt/vantage
 SRC="$(cd "$(dirname "$0")" && pwd)"
 USER_NAME="${SUDO_USER:-$USER}"
-AUTOSTART=0; BUILD=0
+AUTOSTART=0; BUILD=0; RMBUILD=0; AUTOREMOVE=1
+BUILD_PKGS="build-essential libsdl2-dev zlib1g-dev"
 for a in "$@"; do
   case "$a" in
     --autostart) AUTOSTART=1 ;;
     --build) BUILD=1 ;;
+    --remove-build-tools) RMBUILD=1 ;;
+    --no-autoremove) AUTOREMOVE=0 ;;
     --uninstall-autostart)
       # (vantage-fe.service: the same service's name before r33)
       sudo systemctl disable --now vantage-menu.service vantage-fe.service 2>/dev/null || true
@@ -31,20 +44,55 @@ ARCH=$(dpkg --print-architecture 2>/dev/null || uname -m)
 echo "== VAntAGE installer (architecture: $ARCH, user: $USER_NAME)"
 [ "$ARCH" = armhf ] || BUILD=1
 
+sudo mkdir -p "$DEST"
+STATE="$DEST/.installed-packages"     # packages this installer put on the system
+installed() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q "install ok installed"; }
+# want NAME [OTHER NAME...]: install the first that works (newer Raspberry Pi OS
+# names some libraries ...t64); nothing to do if one is already there.
+# Only a package this installer installs is remembered as its own.
+want() {
+  local p
+  for p in "$@"; do installed "$p" && return 0; done
+  for p in "$@"; do
+    if sudo apt-get install -y "$p"; then
+      grep -qsx "$p" "$STATE" || echo "$p" | sudo tee -a "$STATE" >/dev/null
+      return 0
+    fi
+  done
+  return 1
+}
+
 echo "== installing packages"
 sudo apt-get update -qq
 if [ $BUILD = 1 ]; then
-  sudo apt-get install -y build-essential libsdl2-dev zlib1g-dev
+  for p in $BUILD_PKGS; do want "$p"; done
 else
-  sudo apt-get install -y libsdl2-2.0-0 || sudo apt-get install -y libsdl2-2.0-0t64
+  want libsdl2-2.0-0 libsdl2-2.0-0t64
 fi
 # smooth TrueType text in the game menu (optional: it falls back to VAntAGE's 8x8 font)
-sudo apt-get install -y libsdl2-ttf-2.0-0 fonts-dejavu-core || sudo apt-get install -y libsdl2-ttf-2.0-0t64 fonts-dejavu-core || true
+want libsdl2-ttf-2.0-0 libsdl2-ttf-2.0-0t64 || true
+want fonts-dejavu-core || true
 # screenshot downloads (Arcade Database) and JPEG pictures in snaps/ (optional)
-sudo apt-get install -y curl || true
-sudo apt-get install -y libsdl2-image-2.0-0 || sudo apt-get install -y libsdl2-image-2.0-0t64 || true
+want curl || true
+want libsdl2-image-2.0-0 libsdl2-image-2.0-0t64 || true
 
-sudo mkdir -p "$DEST"
+# packages no longer needed: with the prebuilt binaries the build tools aren't,
+# so the ones this installer added (or all of them, with --remove-build-tools)
+# go back to apt as "automatic" - autoremove then removes them unless
+# something else on the system still uses them
+if [ $BUILD = 0 ]; then
+  for p in $BUILD_PKGS; do
+    if installed "$p" && { [ $RMBUILD = 1 ] || grep -qsx "$p" "$STATE"; }; then
+      sudo apt-mark auto "$p" >/dev/null && echo "   $p is no longer needed by VAntAGE"
+      [ -e "$STATE" ] && sudo sed -i "/^$p\$/d" "$STATE"
+    fi
+  done
+fi
+if [ $AUTOREMOVE = 1 ]; then
+  echo "== removing packages that are no longer needed"
+  sudo apt-get autoremove -y
+fi
+
 # everything in it belongs to the user who runs the menu (r11: recursive -
 # folders made by an earlier run under sudo stopped screenshots being saved)
 sudo chown -R "$USER_NAME": "$DEST"
@@ -74,6 +122,7 @@ if [ $BUILD = 1 ]; then
   EXTRA=""; [ "$ARCH" = armhf ] && grep -q "ARMv6\|armv6" /proc/cpuinfo && EXTRA="PI=1"
   make -C /tmp/vantage-build -j"$(nproc)" $EXTRA
   cp /tmp/vantage-build/src/vantage /tmp/vantage-build/frontend/vantage-menu "$DEST/"
+  rm -rf /tmp/vantage-build
 else
   cp "$SRC/bin/vantage" "$SRC/bin/vantage-menu" "$DEST/"
   rc=0; (cd "$DEST" && ./vantage -listdata >/dev/null 2>&1) || rc=$?
