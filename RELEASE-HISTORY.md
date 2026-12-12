@@ -4,7 +4,23 @@ Nov 29, 2026 · @KR
 
 ## Overview
 
-Sixty-two releases of the Raspberry Pi port of VAntAGE 1.13p1 (Brian Lewis's emulator, as updated by a later contributor) were delivered between 28 November and 11 December 2026. r1 was the complete port. r2 to r37 fixed speed, smoothness, display and gamepad issues found while testing on a Pi Zero, redesigned the game menu, made its screenshots much faster to get, and rebuilt the sound for quality. r38 added Exile, an original game written for the port on Scramble hardware, r39 an attract-sound switch for every game, r40 Exile's escape tunnel, new controls and power-chord music, r41 an easier start and a new attract riff, r42 cleaner music, r43 guitar picks that draw a swarm, r44 a shorter README, r45 grenade and pick fixes, r46 an earlier Crossfire Hurricane, r47 grenades on a quick tap, r48 a new Exile logo, r49 a faster grenade for Keith, r50 a gentler difficulty curve after wave 3, r51 "pew pew" attract sounds, r52 pews for Keith's and Mick's throws, r53 intermissions, r54 a whirlwind for the Crossfire Hurricane, r55 attract sounds every 7th round, r56 Exile on the Ready to play tab, r57 more enemy fire and an impatient Crossfire Hurricane, r58 an earlier Hurricane and numbered acts, r59 the Hurricane's timing settled at 20 to 15 seconds, r60 an exploding guitar pick and faster fighters, r61 a spinning hurricane, a guitar and a microphone, and r62 Exile under the GNU GPL. With so much changed, and the port now a new release on a new platform, it was then released on GitHub as **pi-VAntAGE 0.1**, the first numbered release, with new ships for Keith and Mick; r1 to r62 count as its test builds.
+Sixty-two test builds of the Raspberry Pi port of VAntAGE 1.13p1 (Brian Lewis's emulator, as updated by a later contributor) were delivered between 28 November and 11 December 2026, leading to **pi-VAntAGE 0.1**.
+
+**The port (r1 to r37)**
+
+- **r1:** the complete port.
+- **r2 to r37:** speed, smoothness, display and gamepad fixes found while testing on a Pi Zero; a redesigned game menu; much faster screenshots; sound rebuilt for quality.
+
+**Exile (r38 to r62)**
+
+- **r38 to r61:** Exile, an original game written for the port on Scramble hardware, added in r38, followed by general game improvements and revisions.
+- **r62:** Exile under the GNU GPL.
+
+**pi-VAntAGE 0.1**
+
+- With so much changed, and the port now a new release on a new platform, it was released on GitHub as pi-VAntAGE 0.1, the first numbered release.
+- New ships for Keith and Mick.
+- r1 to r62 count as its test builds.
 
 | Release | Delivered | Package | Main theme |
 | --- | --- | --- | --- |
