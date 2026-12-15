@@ -187,6 +187,9 @@ superbon:
 exile:
 @:maincpu,program,4200,46,02,02
 
+tkotommy:
+@:maincpu,program,e100,46,03,01
+
 blkhole:
 @:maincpu,program,4140,9,58,00
 

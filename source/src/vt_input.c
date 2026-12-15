@@ -82,9 +82,49 @@ static void setscan(int xt, int down)
       if (scancodes[n] == xt) lowkeys[n] = down ? 128 : 0;
 }
 
+/* ---- 0.4: trackball.  A USB trackball is a mouse: its motion goes into two
+   counters a game can read (TKO Tommy reads them at c005 / c006), and its
+   left button is player 1's button 1, so a trackball and one button can play.
+   The device's own directions are the player's, whatever way the monitor is
+   turned, so no rotation is applied. ---- */
+int vt_trackball = 1;           /* setting "trackball" */
+int vt_tballspeed = 100;        /* setting "tballspeed", percent */
+static double tb_x, tb_y;
+static BYTE mousekeys[3];
+
+/* the ball's movement since the last call, in whole counts (for games
+   without a trackball: key.c turns it into joystick directions) */
+void vt_tball_take(int *dx, int *dy)
+{
+   static long lx, ly;
+   long x = (long)tb_x, y = (long)tb_y;
+   *dx = (int)(x - lx);
+   *dy = (int)(y - ly);
+   lx = x;
+   ly = y;
+}
+
+UINT8 vt_tball_port(UINT32 offset, struct MemoryReadByte *mrb)
+{
+   (void)mrb;
+   return (UINT8)(((offset & 1) ? (long)tb_x : (long)tb_y) & 0xff);   /* c005 across, c006 down */
+}
+
+static void mousebutton(int b, int down)
+{
+   static const int key[3] = { K_PL1_B1, K_PL1_B1, K_PL1_B2 };   /* left/middle: action 1; right: action 2 */
+   if (b < 1 || b > 3) return;
+   b--;
+   if (down) { mousekeys[b] = 128; lowkeys[key[b]] = 128; }
+   else if (mousekeys[b]) { mousekeys[b] = 0; if (b == 2 || (!mousekeys[0] && !mousekeys[1])) lowkeys[key[b]] = 0; }
+}
+
 void vt_input_init(void)
 {
    quit = 0;
+   tb_x = tb_y = 0;
+   if (vt_trackball && !vt_headless && SDL_WasInit(SDL_INIT_VIDEO))
+      SDL_SetRelativeMouseMode(SDL_TRUE);    /* motion without a pointer, even at the screen edge */
 }
 
 void vt_input_shutdown(void) { }
@@ -105,6 +145,16 @@ void vt_pump_events(void)
          break;
       case SDL_KEYUP:
          setscan(vt_scancode_from_sdl(e.key.keysym.scancode), 0);
+         break;
+      case SDL_MOUSEMOTION:
+         if (vt_trackball) {
+            tb_x += e.motion.xrel * vt_tballspeed / 100.0;
+            tb_y += e.motion.yrel * vt_tballspeed / 100.0;
+         }
+         break;
+      case SDL_MOUSEBUTTONDOWN:
+      case SDL_MOUSEBUTTONUP:
+         if (vt_trackball) mousebutton(e.button.button, e.type == SDL_MOUSEBUTTONDOWN);
          break;
       default:
          break;
@@ -173,5 +223,20 @@ void vt_script_tick(int frame)
    for (i = 0; i < nscript; i++) {
       if (frame == script[i].frame) lowkeys[script[i].key] = 128;
       if (frame == script[i].frame + script[i].len) lowkeys[script[i].key] = 0;
+   }
+   {  /* 0.4 test hook: VANTAGE_TBSCRIPT="frame:dx:dy:frames,..." rolls the trackball
+         dx, dy counts a frame for that many frames */
+      static int tbn = -1, tf[32], tx[32], ty[32], tl[32];
+      if (tbn < 0) {
+         const char *t = getenv("VANTAGE_TBSCRIPT");
+         tbn = 0;
+         while (t && *t && tbn < 32) {
+            if (sscanf(t, "%d:%d:%d:%d", &tf[tbn], &tx[tbn], &ty[tbn], &tl[tbn]) == 4) tbn++;
+            t = strchr(t, ',');
+            if (t) t++;
+         }
+      }
+      for (i = 0; i < tbn; i++)
+         if (frame >= tf[i] && frame < tf[i] + tl[i]) { tb_x += tx[i]; tb_y += ty[i]; }
    }
 }

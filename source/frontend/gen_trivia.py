@@ -38,7 +38,7 @@ Phoenix: Amstar of Phoenix, Arizona (Wikipedia, Phoenix); an early boss battle (
 Lady Bug: obscure in arcades, success as a ColecoVision launch title (Wikipedia, Lady Bug).
 Jr. Pac-Man: unauthorized by Namco, ending the Namco/Bally Midway deal (Museum of the Game);
   horizontally scrolling maze (Wikipedia, Jr. Pac-Man).
-1942: Capcom's breakaway hit; NES version over a million copies (Wikipedia, 1942).
+1942: Capcom's breakaway hit; major commercial success (Wikipedia, 1942).
 """
 
 # display names where MAME's description isn't the familiar title
@@ -92,6 +92,8 @@ FACT = {
  'mrdo': ["Mr. Do! was the first arcade game sold as a conversion kit for existing cabinets."],
  'scramble': ["Scramble was Konami's first major worldwide hit."],
  'exile': ["Exile is an original game made for pi-VAntAGE in 2026, on Scramble hardware."],
+ 'tkotommy': ["TKO Tommy is an original boxing game made for pi-VAntAGE in 2026, on 1943 hardware.",
+              "Brick Slabchest, Buck Rockgroin, Angus Beefknuckle and Big McLargeHuge fight for the title."],
  'scobra': ["Super Cobra became Stern's third best-selling game, after Berzerk and Scramble."],
  'zaxxon': ["Zaxxon topped the US RePlay arcade chart in June 1982.",
             "Zaxxon's isometric three-quarter view was something new in the arcades of 1982."],
@@ -101,7 +103,7 @@ FACT = {
  'jrpacman': ["Jr. Pac-Man was made without Namco's approval, helping end Namco's deal with Bally Midway.",
               "Jr. Pac-Man's maze is wider than the screen and scrolls sideways."],
  '1942': ["1942 was Capcom's breakaway hit, outshining Vulgus, SonSon and Higemaru.",
-          "The NES version of 1942 sold over a million copies."],
+          "1942 was a major commercial success for Capcom."],
 }
 
 def maker(m):

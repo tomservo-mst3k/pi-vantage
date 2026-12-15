@@ -67,6 +67,7 @@ static const HSFMT hsfmt[] = {
    { "superg", 1, 0x00, 1, 1, { {0,3} } },
    { "swarm", 1, 0x00, 1, 1, { {0,3} } },
    { "tazmania", 0, 0x00, 1, 1, { {0,3} } },
+   { "tkotommy", 0, 0x00, 1, 1, { {0,3} } },
    { "triplep", 1, 0x00, 1, 1, { {30,3} } },
    { "turtles", 1, 0x00, 1, 1, { {30,3} } },
    { "uniwars", 1, 0x00, 1, 1, { {0,3} } },
@@ -107,6 +108,7 @@ static const HSNAME hsname[] = {
    { "pooyan", 60, 3, 1, 4 },
    { "superbon", 5, 3, 1, 3 },
    { "tazmania", 3, 3, 1, 3 },
+   { "tkotommy", 3, 3, 1, 3 },
    { "yankeedo", 3, 3, 1, 0 },
    { "zaxxon", 10, 3, 1, 2 },
 };

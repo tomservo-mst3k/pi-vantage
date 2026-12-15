@@ -1,10 +1,13 @@
-# pi-VAntAGE 0.2: VAntAGE for Raspberry Pi
+# pi-VAntAGE 0.4: VAntAGE for Raspberry Pi
+
+**0.4 installation:** this package builds the emulator and menu from source on the Pi to include the updated mouse action mapping. Allow approximately 15–20 minutes on a Pi Zero.
+
 
 - **pi-VAntAGE:** a Raspberry Pi port of VAntAGE (the Vertical ANTiquated Arcade Game Emulator), the DOS emulator Brian Lewis created in 2001. It's built from VAntAGE 1.13p1, a later update by a contributor, moved from DOS to Linux and SDL2.
 - **Raspberry Pi Zero / Zero W:** the target (ARM1176, ARMv6); it also runs on any other Pi or Linux PC.
-- **91 supported games** with a joystick-driven game menu, including **Exile**, an original game written for this port.
-- **ROMs are not included**, except Exile's (`data/roms/exile.zip`, source in `source/exile/`). VAntAGE's licence (VANTAGE.DOC) allows non-commercial distribution with source and without ROMs or other copyrighted material.
-- **Release name:** 0.2. 0.1 was the first release as a project of its own, after 62 test builds (r1 to r62, listed in `RELEASE-HISTORY.md`). Set in `source/src/version.h` and shown at the top right of the menu and by `vantage -listgames`.
+- **92 supported games** with a joystick-driven game menu, including two original games written for this port: **Exile** and **TKO Tommy**.
+- **ROMs are not included**, except those of the two original games (`data/roms/exile.zip` and `data/roms/tkotommy.zip`, source in `source/exile/` and `source/tkotommy/`). VAntAGE's licence (VANTAGE.DOC) allows non-commercial distribution with source and without ROMs or other copyrighted material.
+- **Release name:** 0.4. The only official public releases are 0.1, 0.2 and 0.4. Version 0.3 was for internal use only and was never publicly released. 0.1 was the first release as a project of its own, after 62 test builds (r1 to r62, listed in `RELEASE-HISTORY.md`). Set in `source/src/version.h` and shown at the top right of the menu and by `vantage -listgames`.
 
 ## Contents
 
@@ -12,10 +15,11 @@
 |---|---|
 | `install.sh` | Installer: puts everything in `/opt/vantage` and can start the menu on boot. |
 | `bin/vantage`, `bin/vantage-menu` | Prebuilt emulator and menu for 32-bit Raspberry Pi OS (armhf, ARMv6 hard-float). |
-| `data/` | Folder layout, font, default `vantage.cfg`, game catalogue, and Exile's ROM set. |
-| `source/` | Source of the emulator (`src/`), the menu (`frontend/`) and Exile (`exile/`). |
+| `data/` | Folder layout, font, default `vantage.cfg`, game catalogue, and the ROM sets of Exile and TKO Tommy. |
+| `source/` | Source of the emulator (`src/`), the menu (`frontend/`), Exile (`exile/`) and TKO Tommy (`tkotommy/`). |
+| `announcement/` | Announcement PDF file for the 0.4 pi-VAntAGE release and the two new games created for pi-VAntAGE - Exile and TKO Tommy. |
 | `VANTAGE.DOC` | The original VAntAGE documentation and licence. It must stay with the program. |
-| `source/exile/COPYING` | The GNU GPL, version 3, which Exile is released under. |
+| `source/exile/COPYING`, `source/tkotommy/COPYING` | The GNU GPL, version 3, which Exile and TKO Tommy are released under. |
 | `web/exile.html` | Exile in a web browser: one self-contained page to download and open, online or off. See `web/README.md`. |
 | `RELEASE-HISTORY.md` | What each release of the port changed. |
 
@@ -26,7 +30,7 @@
 3. Copy your ROM zips into `/opt/vantage/roms`, named as in the **ROM set** column below. Sample sets go in `/opt/vantage/sounds`.
 4. Log out and back in (for the new `video`/`input`/`audio` groups), then run `vantage-menu`, or reboot if you chose `--autostart`.
 
-- **Upgrading:** run the new `./install.sh` over the old install. ROMs, samples, settings, joystick setup, high scores and screenshots are kept; Exile's ROM set and its menu screenshot are refreshed.
+- **Upgrading:** run the new `./install.sh` over the old install. ROMs, samples, settings, joystick setup, high scores and screenshots are kept; the ROM sets and menu screenshots of Exile and TKO Tommy are refreshed.
 - **Packages:** the installer installs only what's missing, remembers which packages it added itself, and finishes with `apt-get autoremove`, so packages that are no longer needed are removed. When you switch from `--build` back to the prebuilt binaries, the compiler and SDL headers it added are removed too, unless something else on the system still uses them. `--remove-build-tools` also covers build tools from installs before 0.2, and `--no-autoremove` skips the clean-up. Packages you installed yourself are never removed.
 - **One game without the menu:** `vantage galaga`, optionally followed by options such as `-scanlines`. `vantage -help` lists them all.
 
@@ -47,17 +51,17 @@ For the selected game it shows:
 - **Trivia:** the year and maker, or for well-known games a production figure or a fact. Production figures appear only where a published one exists; `frontend/gen_trivia.py` lists the sources.
 - **ROM set**, clone parent and number of Z80 CPUs.
 - **Players, joystick and buttons**, e.g. "1-2 players, alternating - 4-way joystick · Button 1: Laser · Button 2: Bombs". Names come from controls.dat; for 22 games it lacks, the menu shows only what VAntAGE's input tables give (no button names).
-- **Status:** VERIFIED, ORIGINAL (Exile), UNTESTED, ROMS MISSING or ROADMAP, and any options you've set.
+- **Status:** VERIFIED, ORIGINAL (Exile, TKO Tommy), UNTESTED, ROMS MISSING or ROADMAP, and any options you've set.
 
 - **Tabs:**
-  - *Ready to play*: ROMs present and verified, plus Exile.
-  - *All supported*: all 91.
+  - *Ready to play*: ROMs present and verified, plus Exile and TKO Tommy.
+  - *All supported*: all 92.
   - *Roadmap*: games not emulated yet.
 - **Portrait layout:** set *Monitor rotation* to 90 or 270.
 
 ### Controls in the menu
 
-| Action | Keyboard / PiCoder | Joystick function | Pad button before configuring |
+| Action | Keyboard | Joystick function | Pad button before configuring |
 |---|---|---|---|
 | Move / page | Up, Down / Left, Right | stick or hat | stick or hat |
 | Play | Left Ctrl or Enter | BUTTON 1 | 0 |
@@ -137,6 +141,14 @@ Every option in `vantage.cfg` can be changed from the System menu with the joyst
 - **Reset all to defaults:** keeps *Monitor rotation* and saves the old file as `vantage.cfg.old`.
 - *Other settings* includes the original DOS options (VESA modes, vertical scanlines, arcade monitor mode, screen centring, joystick type); they're kept in the file but have no effect on the Pi.
 
+### Screen captures
+
+Hold **Up** on the joystick and press **Coin**, or hold **Coin** and press **Up**, to save the screen as a PNG in `/opt/vantage/capture/`, in the game menu or in a game. Coin on its own waits 0.6 s for Up before it does its usual job (back in the menu, a coin in a game), so it still works as normal. In TKO Tommy, where Coin is the super punch's SELECT button, only Up first, then Coin captures.
+- **In the menu:** the menu exactly as shown, screenshots of the games included. The selection that Up moved goes back first, so the capture shows the screen as it was. Upright even on a rotated monitor.
+- **In a game:** the whole screen as shown, scaled and with scanlines. That press of Coin doesn't reach the game, so it doesn't add a credit.
+- **File names:** `menu-YYYYMMDD-HHMMSS.png` or the game's ROM set name, e.g. `pacman-20261212-143153.png`. The menu's log notes each one.
+- F12 (or its SHIFT combo) still saves the game's own picture, unscaled, in `snapshot/`.
+
 ### Kiosk mode
 
 For a cabinet that others play: settings are locked so nothing can be changed by accident.
@@ -189,6 +201,7 @@ Other keys:
 
 Gamepads are detected automatically and use the menu's joystick setup.
 
+- **Trackball:** a USB trackball (or any mouse) works with no setup, for a Centipede-style cabinet with a ball and one button. In the menu, roll up and down to browse and across to turn the page; the left button plays the game, the right button opens its options. In every game it moves player 1: rolling the ball presses the joystick that way (a flick moves a step, a steady roll keeps going, rolling two ways at once gives a diagonal), and left mouse button is action 1; right mouse button is action 2. A joystick, d-pad or key direction always takes priority: while one is held, the ball is ignored. 4-way games still get one direction at a time. TKO Tommy reads the ball directly (see below). `trackball=no` turns it off, `tballspeed` sets how far a roll goes.
 - **D-pads in maze games:** Pac-Man, Donkey Kong, Mr. Do! and the other 36 maze games were built for a 4-way stick. With a d-pad or 8-way stick, a change of direction passes through a diagonal. Everything is set up for an 8-way stick by default. For a d-pad, turn on `fourway=yes` (*System > Emulator settings > Controls and high scores*, or per game with *Joystick: 4-way*), which makes only the newest direction count, and turn assist (`turnassist`, 0–50, default 20) remembers a quick turn tap so it still turns at the next junction (0 = off, as the arcade; each 10 adds 6 frames, so 20 is about 0.2 s and 50 half a second). Built for d-pads such as the Gravis GamePad Pro: a thumb landing on the diagonal counts as a turn, and rolling back onto the way you were going doesn't cancel a turn you've just made. Both settings can be set per game in its options.
 
 ## Settings (`/opt/vantage/vantage.cfg`)
@@ -212,6 +225,8 @@ All original VAntAGE options remain (`scanlines`, `throttle`, `frameskip`, `vol`
 | `fourway` | no | 4-way stick in the maze games (off: 8-way, the default). |
 | `fourwayall` | no | 4-way in every game. |
 | `turnassist` | 20 | Turn assist in 4-way games, 0–50. |
+| `trackball` | yes | Use a USB trackball (or mouse): it browses the menu and moves player 1 in every game (the joystick takes priority); left mouse button is action 1; right mouse button is action 2. |
+| `tballspeed` | 100 | Trackball speed in percent, 25–400. |
 | `scanlevel` | 25 | Scanline strength when scanlines are on without a strength (25 light ... 100 black gaps). |
 | `soundcard` | 1 | 0 = silent, 1 = SDL audio. |
 | `soundfilter` | 1 | Gentle 7.5 kHz low-pass, like a cabinet's speaker. 0 = off. |
@@ -221,11 +236,11 @@ Options given on the command line or by the menu apply to that run only.
 
 ## High scores
 
-High score tables are kept between sessions, through reboots and power cuts. They work in 77 tested games (plus Exile); seven more have an entry but couldn't be tested, and The Glob, Jump Shot, Catacomb, Lucky Today and Triple Draw Poker aren't covered.
+High score tables are kept between sessions, through reboots and power cuts. They work in 77 tested games (plus Exile and TKO Tommy); seven more have an entry but couldn't be tested, and The Glob, Jump Shot, Catacomb, Lucky Today and Triple Draw Poker aren't covered.
 - `hiscore.dat` (from MAME) says where each game keeps its table. Your saved table is loaded once the game has set up its own, and saved to `hi/<game>.hi` when it changes (checked every two seconds, at most every 15 seconds, and when the game ends).
 - Games that rewrite their table (1943 restarts in attract mode) get yours put straight back; their built-in table is never saved over yours.
 - Files are written in full and flushed before replacing the old one, so a power cut can't corrupt them. The format is MAME's, so `.hi` files can be swapped with MAME.
-- The menu shows the top score for 73 games, and the initials for the 29 that keep them.
+- The menu shows the top score for 75 games, and the initials for the 31 that keep them.
 - *Reset high scores* in a game's options goes back to the game's own table; `hiscore=no` turns the feature off.
 
 ## Sound
@@ -271,7 +286,7 @@ Measured on a Pi Zero, Galaga runs at 58.70 frames/s against its 58.80 target.
 - **Whole-game check:** every game with an available ROM set (79) was run for 2,400 frames of scripted play and is **pixel-identical** to a build using the original MZ80 core, on x86 and on ARMv6. AddressSanitizer runs found and fixed five latent driver bugs without changing the picture.
 - **Prebuilt binaries:** cross-compiled with zig for the ARM1176 (VFPv2) against Raspberry Pi OS Buster's libraries (glibc 2.28, SDL 2.0.9), so they also run on Bullseye and Bookworm. If they don't run on your system, use `./install.sh --build`.
 
-## Supported games (91)
+## Supported games (92)
 
 "Verified" means pixel-identical to DOS VAntAGE 1.13p1 over the scripted test. The 11 "not yet tested" sets couldn't be checked for lack of a ROM set; they run the same driver code as under DOS.
 
@@ -359,6 +374,7 @@ Measured on a Pi Zero, Galaga runs at 58.70 frames/s against its 58.80 target.
 | `theend` | The End |  | Verified |
 | `theglob` | The Glob |  | Verified |
 | `tdpgal` | Triple Draw Poker |  | Not yet tested |
+| `tkotommy` | TKO Tommy (original game for this port, 2026) |  | Included, tested |
 | `triplep` | Triple Punch |  | Verified |
 | `turtles` | Turtles |  | Verified |
 | `uniwars` | UniWar S | galaxian | Verified |
@@ -370,6 +386,7 @@ Measured on a Pi Zero, Galaga runs at 58.70 frames/s against its 58.80 target.
 | `zigzag` | ZigZag (Galaxian Hardware) |  | Verified |
 
 ## Exile
+
 
 - **Original game:** written for this port in Z80 assembly.
 - **Scramble hardware:** runs on the emulated Konami 1981 board (two Z80s, two AY-3-8910 sound chips, tiles, 8 sprites and hardware shells).
@@ -421,6 +438,65 @@ Escaping through the tunnel earns neither; you keep only the points already scor
 - **Hardware note:** Exile uses the Scramble board as it is, except that this port draws its enemy shells 2×3 pixels (Scramble draws single pixels) so they stay visible on a modern screen.
 - **Rebuilding the ROM set:** in `source/exile/`, `python3 build.py exile` assembles `exile.asm` (main CPU) and `sound.asm` (sound CPU) with `z80asm` and draws the graphics and colour PROM with `build_gfx.py` (the title logo comes from `logo.py`, the intermissions from `cutgen.py`); zip the files in `exile/` as `exile.zip`.
 
+## TKO Tommy
+
+
+An original boxing game written for pi-VAntAGE in 2026 (working title: Ringside Riot). It runs on Capcom's 1943 board, which pi-VAntAGE emulates at full speed on a Pi Zero, and plays with a joystick or with a trackball and one button. You are Tommy, the little guy in red-and-white striped trunks, seen from behind and springing up to land his punches, fighting your way up a ladder that never ends. The ladder runs in laps of four bouts: the four regulars below, then four made-up challengers, then the regulars again, and so on. Every lap, whoever steps in is more aggressive than the last time round. Each bout is up to three rounds of 30 seconds, with a five-second animated round-card introduction before each round. Normal punches take 24 frames; opponent wind-ups and recovery allow more time to react. Lose once and the game's over: if your score makes the top ten, enter your initials. The crowd gets to its feet when the punches land.
+
+| Bout | Opponent | Build | How they fight |
+|---|---|---|---|
+| 1 | **Brick Slabchest**, the Scrapyard Kid | Short and skinny | Slow wind-ups, mostly jabs, a glass jaw (every punch hurts him a little more). Loves to stop and show off, which leaves him wide open. |
+| 2 | **Buck Rockgroin**, the Shark | Lean, never still | Quick on his feet and with his hands. Fakes his hooks (starts on one side, switches to the other), follows a jab with a fast hook, and slips more punches than anyone. |
+| 3 | **Angus Beefknuckle**, the Bruiser | Long arms, huge biceps, an auburn mane | The fastest hands on the ladder: big hooks with barely any wind-up that often come in pairs, and uppercuts that really hurt. Once he's below half strength he winds up faster. |
+| 4 | **Big McLargeHuge**, the champion | The biggest by far, slow | Body shots that reach his armored guard inflict one health unit of damage, he shrugs off part of every punch, a blocked punch can bring a jab straight back, and he hits hardest. |
+
+Each regular has his own game plan:
+
+- **Brick Slabchest, the showboat:** jab, jab, hook, then a taunt you can punish. Hurt, he backs off.
+- **Buck Rockgroin, the hit-and-runner:** quick bursts of two or three punches, then he's off to the far side of the ring. Watch for fake hooks.
+- **Angus Beefknuckle, the pressure fighter:** keeps walking you down and chains hook, hook, uppercut, with little rest between. Stop paying attention and he'll put you on the canvas.
+- **McLargeHuge, the counter-puncher:** stays planted and waits for you to miss, then answers with an uppercut, more often when he's hurt.
+
+- **To play:** pick it in the menu, or run `vantage tkotommy`. Free play by default; switch it off in the DIP settings to use coins.
+- **Joystick:**
+  - *Left / right:* dodge.
+  - *Down (hold):* block (crouching guard).
+  - *Button 1 / button 2:* right / left punch to the body.
+  - *Up + button:* punch to the face.
+  - *Game options > Swap Buttons 1 & 2:* reverse the two action assignments for this game, including mouse buttons. The setting is saved without changing joystick configuration.
+  - *Hold Coin (SELECT), then button 1:* super punch, (see below). In a game, Coin is SELECT: coins only count on the title and initials pages.
+- **Trackball and one button** (a Centipede-style cabinet):
+  - *Roll left / right:* Tommy slides across; far enough out, he's clear of a punch from that side.
+  - *Roll back toward you:* he crouches into a block. *Roll away:* he leans in.
+  - *Let the ball rest:* he drifts back to the middle.
+  - *The button:* punches with the right hand (button 1) or left hand (button 2). Leaning in, the punch goes to the face; otherwise to the body.
+  - *Hold the button:* power up a super punch.
+  - *Spin the ball (or tap the button):* get up after a knockdown.
+  - The fire button also starts a game from the title page.
+- **How they fight back:** every opponent moves around the ring - circling, stepping in and out, stepping in square to throw, knocked back a step when a punch lands - Buck Rockgroin quick and all over the ring, McLargeHuge slow and close. Tommy turns to keep facing them. They defend, too:
+  - *Evading:* a punch thrown into his guard can find nothing as he sways out of the way, and he may come straight back with a quick jab or hook. Even wide open after a miss he sometimes gets away.
+  - *Reading you:* when you start a punch, he may move his guard to cover where it's going.
+  - *No free beatings:* three clean hits in a row and he covers up, then jabs back.
+  - Each man evades and reads at his own rate (Buck Rockgroin most, Brick Slabchest least), and everyone gets better at both every lap.
+- **How to win:**
+  - Every opponent winds up before he punches. Hooks and jabs can be blocked for one health unit of chip damage or evaded entirely; uppercuts must be evaded.
+  - When he misses or is successfully blocked, he is open for a longer counterattack opportunity. Opponent wind-ups and pauses are slightly longer, and Tommy’s normal punch and evade cycles are 24 and 22 frames.
+  - A punch to the face during his wind-up stops the punch and earns a star (up to 3).
+  - *Super punch:* hold Coin (SELECT) and Tommy crouches and powers up at once, with a yellow meter immediately to the right of the three star indicators beneath Tommy’s name: under a second, ticking as it builds, until he flashes. Then press button 1 (press it early and he throws as soon as he's ready): he springs into a punch worth a third of the opponent's strength and 500 points. On the trackball with one button, keep holding the button after a punch instead, and let go to throw. He can't dodge while he charges, but nothing is lost: let go early or get hit, and the charge stays on the meter until the next time you power up (it empties when the bout ends). A star makes it ready at once.
+  - His guard covers either his face or his body: aim for the open one. McLargeHuge’s armored body takes one health unit from a body shot that reaches his guard. Three guard hits in a row and he covers up, then answers with a jab.
+  - The card before each bout gives a tip about the man you're facing.
+- **Knockdowns:**
+  - Knock him down three times for a T.K.O., or keep him down for a count of 10 for a K.O.
+  - When Tommy goes down, tap action buttons repeatedly to get up before 10; faster taps raise Tommy sooner and make him visibly struggle. Only three knockdowns in the same round count as a T.K.O. against him.
+  - Tommy is quick and tough for his size: he rolls with punches (taking only about five eighths of their force), shakes off a hit fast, gets his breath back (a point every two seconds) while he isn't being hit, much faster (about 2 points a second) while the other man is down for the count, and gets one third of his strength back in the corner between rounds.
+  - After three rounds, the decision goes to the fighter with more judges’ points: 1 per landed normal punch, 3 per landed super punch (opponent uppercut), and 5 per knockdown scored, in addition to the punch points. Misses and blocks score zero. Remaining health breaks a tie; an exact tie goes to Tommy. Judges’ points are separate from arcade score. The default high-score table starts at 30,000; saved scores are retained. The ring girl, Stacy, wears a red, blue or purple bikini for rounds 1, 2 and 3 respectively.
+- **The laps:** bouts 1-4 are the regulars; beat McLargeHuge and you're champion. Bouts 5-8 are made-up challengers: one of the four bodies in another fighter's colours (or a fifth set), an exaggerated boxer name, such as "Slab Hammerjaw" (the scoreboard shows just the surname when the whole name won't fit), a nickname, one of the four game plans and two or more of the abilities above (one more every couple of bouts, up to five). Bouts 9-12 bring the regulars back for title defences, then new challengers again, and so on.
+- **More aggressive every lap:** quicker wind-ups (2 frames a lap), harder punches, less rest between attacks, shorter openings after a miss, better evading and reading, and up off the canvas sooner. It stops climbing after 12 laps (bout 49).
+- **High scores:** TKO Tommy uses initialization signature `e100,46,03,01` (30,000 default). Existing installations should update `/opt/vantage/hiscore.dat` without deleting `/opt/vantage/hi/tkotommy.hi`. The top ten (score, initials and the bout reached) are kept between sessions and shown in the menu. On the title page the instructions and the table take turns. To enter initials: up/down or roll the ball to change a letter, button 1 for the next, button 2 to go back.
+- **Difficulty:** DIP setting (easy, normal, hard, very hard). Every opponent also winds up faster each round.
+- **Attract mode:** the title page (the logo, then the instructions and the top-ten table in turn) and, after 10 seconds, a demo bout against one of the four regulars, fighting his own way, with sound if *Attract sounds* is on. The computer's Tommy dodges, counters, and powers up super punches in the quiet moments to throw when the opponent is open. START, a coin or the fire button ends it.
+- **Rebuilding the ROM set:** in `source/tkotommy/`, `python3 build.py <folder>` draws the graphics and colour PROMs (`art.py`), assembles `tkotommy.asm` (main CPU) and `sound.asm` (sound CPU, YM2203) with `z80asm`, and writes `<folder>.zip`. Each opponent's abilities are a record in `tkotommy.asm` (wind-up times, damage, punch mix, special moves); their look is an entry in `art.py`.
+
 ## Roadmap: games VAntAGE could support
 
 From the [VAntAGE unofficial development roadmap](https://greg-kennedy.com/vantage/roadmap.html). None are emulated yet; they appear in the menu's ROADMAP tab. Most would be new drivers on boards VAntAGE already emulates; Crazy Climber, Bagman, CVS and Turbo would need new boards.
@@ -455,10 +531,11 @@ This builds `src/vantage` and `frontend/vantage-menu`. Copy both into `/opt/vant
 - **The emulator and the game menu** (`source/src/`, `source/frontend/`, `bin/`) stay under the original VAntAGE licence in `VANTAGE.DOC`: free for non-commercial use, distributed with source, no ROMs.
 - **The browser player** (`web/`) is part of pi-VAntAGE and stays under the VAntAGE licence, since it compiles in the emulator's Z80 core; the Exile ROM set inside it is GPL.
 - **Exile** (`source/exile/` and its ROM set, `data/roms/exile.zip`) is free software under the GNU General Public License, version 3 or later, © 2026 TomServo. The licence text is in `source/exile/COPYING`, every Exile source file starts with the GPL notice, and the title page carries the copyright line.
+- **TKO Tommy** (`source/tkotommy/` and its ROM set, `data/roms/tkotommy.zip`) is likewise GPL-3.0-or-later, © 2026 TomServo, with the licence text in `source/tkotommy/COPYING`. All its characters and art are original.
 
 ## Credits
 
-- **Raspberry Pi port and Exile:** TomServo, tomservo.mst3k@gmail.com.
+- **Raspberry Pi port, Exile and TKO Tommy:** TomServo-Mst3k.
 - **VAntAGE:** created by Brian Lewis (2001), the original DOS emulator this port is built on. Version 1.13p1 is a later update by a contributor. Z80 core behaviour follows Neil Bradley's MZ80; the sound cores contain MAME code. The original licence applies: free for non-commercial use, distributed with source, no ROMs.
 - **Menu trivia:** years and makers from the [MAME 2003-Plus](https://github.com/libretro/mame2003-plus-libretro) metadata; production figures and facts from Wikipedia, The Strong National Museum of Play, the International Arcade Museum, EBSCO Research Starters, the Video Game Sales Wiki and Tri-Billiards' arcade list (sources per figure in `frontend/gen_trivia.py`).
 - **Players, joystick and button names:** the [controls.dat](http://controls.arcadecontrols.com) project (SirPoonga and contributors, 0.141.1) via [yo1dog/controls-dat-json](https://github.com/yo1dog/controls-dat-json).

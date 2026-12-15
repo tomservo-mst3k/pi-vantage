@@ -145,9 +145,57 @@ static void fourway(pBYTE k)
    }
 }
 
+/* 0.4: a trackball moves player 1 in every game that doesn't read one itself
+   (TKO Tommy does).  Rolling the ball presses the joystick that way: a roll
+   past TB_THRESH counts (settled over a few frames) presses it, and it stays
+   pressed TB_HOLD frames after the ball stops, so a flick moves a step and a
+   steady roll holds it; diagonals come from rolling both ways at once.  Any
+   real joystick, d-pad or key direction wins: while one is held the ball is
+   ignored.  It feeds in before the 4-way filter, so 4-way games still get
+   one direction. */
+#define TB_THRESH 6
+#define TB_HOLD 8
+extern int vt_trackball;
+void vt_tball_take(int *dx, int *dy);
+
+static void tball_axis(int d, int *acc, int *dir, int *hold)
+{
+   *acc = *acc / 2 + d;                           /* the last few frames' roll, fading */
+   if (*acc >= TB_THRESH) { *dir = 1; *hold = TB_HOLD; }
+   else if (*acc <= -TB_THRESH) { *dir = -1; *hold = TB_HOLD; }
+   else if (*hold > 0) (*hold)--;
+   else *dir = 0;
+}
+
+static pBYTE tball_joy(pBYTE k, pBYTE out)
+{
+   static int ax, ay, dx_, dy_, hx, hy, native = -1;
+   int dx, dy;
+   vt_tball_take(&dx, &dy);
+   if (native < 0) native = !strcmp(pBoard->name, "tkotommy");
+   if (!vt_trackball || native) return k;
+   if (k[K_PL1_UP] || k[K_PL1_DOWN] || k[K_PL1_LEFT] || k[K_PL1_RIGHT]) {
+      ax = ay = dx_ = dy_ = hx = hy = 0;          /* the stick is in charge */
+      return k;
+   }
+   tball_axis(dx, &ax, &dx_, &hx);
+   tball_axis(dy, &ay, &dy_, &hy);
+   if (!dx_ && !dy_) return k;
+   memcpy(out, k, NO_OF_KEYS + 1);
+   if (dx_ < 0) out[K_PL1_LEFT] = 128;
+   if (dx_ > 0) out[K_PL1_RIGHT] = 128;
+   if (dy_ < 0) out[K_PL1_UP] = 128;
+   if (dy_ > 0) out[K_PL1_DOWN] = 128;
+   return out;
+}
+
 void readkeys(pBYTE pInKeys)
 {
+   static BYTE tkeys[NO_OF_KEYS + 1];
    BYTE fkeys[NO_OF_KEYS + 1];
+   BYTE swapkeys[NO_OF_KEYS + 1];
+   pBYTE ui_input;
+   static int swap12 = -1;
    int n;
    static BYTE autorep[NO_OF_KEYS];
    static BYTE autorep2[NO_OF_KEYS];
@@ -172,6 +220,57 @@ void readkeys(pBYTE pInKeys)
 
 
 
+   {  /* 0.3: Up + Coin = screen capture (saved by vt_present), in either order.
+         Up first: Coin captures at once.  Coin first: the game doesn't see
+         Coin for COINWAIT frames (about 0.6 s) while it waits
+         for Up; with no Up it gets its coin after all - the rest of a held
+         press, or a short pulse for a tap.  A capture's coin never reaches
+         the game, so it doesn't add a credit. */
+#define COINWAIT 36
+#define COINPULSE 6
+      extern int vt_capture_req;
+      static BYTE coinwas;
+      static int cstate, cframes;     /* 0 idle, 1 waiting for Up, 2 pulse, 3 passed on, 4 kept back */
+      static BYTE ckeys[NO_OF_KEYS + 1];
+      BYTE coin = pInKeys[K_COIN1], up = pInKeys[K_PL1_UP], give = coin;
+      static int coinsel=-1;          /* 0.4: TKO Tommy uses Coin as SELECT (held for a super punch), */
+      if(coinsel<0) coinsel=!strcmp(pBoard->name,"tkotommy");   /* so it gets Coin at once: capture there is Up first, then Coin */
+      if(coin&&!coinwas&&(cstate==0||cstate==2))
+      {
+         if(up) { vt_capture_req=1; cstate=4; }
+         else if(coinsel) cstate=3;
+         else { cstate=1; cframes=0; }
+      }
+      switch(cstate)
+      {
+      case 1:                          /* waiting for Up */
+         give=0;
+         if(coin&&up) { vt_capture_req=1; cstate=4; }
+         else if(!coin) { cstate=2; cframes=0; give=1; }          /* a tap: its coin now */
+         else if(++cframes>=COINWAIT) { cstate=3; give=1; }       /* held: its coin from now */
+         break;
+      case 2:                          /* the pulse of a tap */
+         give=1;
+         if(++cframes>=COINPULSE) { cstate=0; give=coin; }
+         break;
+      case 3:                          /* a held coin, passed on */
+         if(!coin) cstate=0;
+         break;
+      case 4:                          /* a capture's coin, kept back */
+         give=0;
+         if(!coin) cstate=0;
+         break;
+      }
+      coinwas=coin;
+      if(give!=coin)
+      {
+         memcpy(ckeys,pInKeys,NO_OF_KEYS+1);
+         ckeys[K_COIN1]=give?128:0;
+         pInKeys=ckeys;
+      }
+   }
+
+   pInKeys=tball_joy(pInKeys,tkeys);
    n=0;
    if(vt_fourwayall||(vt_fourway&&is_fourway()))
    {
@@ -182,6 +281,14 @@ void readkeys(pBYTE pInKeys)
    if(pBoard->mutex)
       mutalexlude(pInKeys);
 //handle in game inputs
+   ui_input = pInKeys;
+   if (swap12 < 0) { const char *v = getenv("VANTAGE_SWAP12"); swap12 = v && !strcmp(v, "1"); }
+   if (swap12) {
+      memcpy(swapkeys, pInKeys, sizeof swapkeys);
+      swapkeys[K_PL1_B1] = pInKeys[K_PL1_B2];
+      swapkeys[K_PL1_B2] = pInKeys[K_PL1_B1];
+      pInKeys = swapkeys;
+   }
    while(pInputs[n].idx!=-1)
    {
 //handle pulsed inputs
@@ -263,6 +370,7 @@ void readkeys(pBYTE pInKeys)
    }
 
 //handle ui keys
+   pInKeys = ui_input;
    for(n=0;n<NO_UI_KEYS;n++)
    {
       if(pInKeys[uiids[n]])

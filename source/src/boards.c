@@ -17,6 +17,7 @@ extern int playback;
 extern int soundcard;
 extern int samplerate;
 extern int vt_soundfilter,vt_audiorate,vt_scanlevel,vt_hiscore,vt_fourway,vt_turnassist,vt_fourwayall;
+extern int vt_trackball,vt_tballspeed;
 extern int vt_attractsound;
 extern int background;
 extern int arcade;
@@ -62,6 +63,7 @@ static CONFIGITEM configs[]=
    {&vt_aspect,"Raspberry Pi / Linux: arcade 4:3 aspect (0 = square pixels)","aspect",0,1,1,0},
    {&soundpace,"Raspberry Pi / Linux: let the sound hold the game back slightly, as DOS VAntAGE did (about 58.8 frames/s)","soundpace",0,1,1,0},
    {&autoskip,"Raspberry Pi / Linux: skip drawing a frame when running late, to keep full game speed","autoskip",0,1,1,0},
+   {&vt_trackball,"Raspberry Pi / Linux: use a USB trackball (or mouse): it moves player 1 in every game (a joystick or key always takes priority), TKO Tommy reads it directly; left mouse button is action 1; right mouse button is action 2","trackball",0,1,1,0},
    {0,"","",0,0,0,0}
 };
 
@@ -81,6 +83,7 @@ static CONFIGITEM configvals[]=
    {&vt_speed,"Raspberry Pi / Linux: game speed in percent (100 = 60 frames per second, as the arcade boards)","speed",0,1,100,0},
    {&vt_pacing,"Raspberry Pi / Linux: frame pacing\n#0=auto (display vsync on a 60 Hz screen, else timer)\n#1=60 Hz timer\n#2=display vsync","pacing",0,1,0,0},
    {&samplerate,"Sample Rate to use (11025,22050,44100)","samplerate",0,1,22050,0},
+   {&vt_tballspeed,"Raspberry Pi / Linux: trackball speed in percent, 25 to 400 (100 = normal)","tballspeed",0,1,100,0},
    {&vt_turnassist,"Raspberry Pi / Linux: turn assist in 4-way games, 0 to 50: how long a quick d-pad tap is remembered so it still turns (0 = off, as the arcade; 20 = normal; 50 = most help)","turnassist",0,1,20,0},
    {&vt_scanlevel,"Raspberry Pi / Linux: scanline strength in percent when scanlines are on (25 light ... 100 black gaps)","scanlevel",0,1,25,0},
    {&vt_soundfilter,"Raspberry Pi / Linux: gentle low-pass like an arcade cabinet's amplifier and speaker (0 = off, 1 = on)","soundfilter",0,1,1,0},
@@ -3269,6 +3272,49 @@ static BOARD boards[]=
       _1943setpal,0,0,
       update1943scr,
       _1943DIPS,
+      0,0,1,0,0,ORIG_ROT_RIGHT,
+      0,    //function to call before context swap
+      0,    //function to call after context swap
+      1,    //divisor of CPUs, or no cycles to execute on each CPU (if >20)
+      _1943sndinit,    //sound init function
+      YM2203_sh_update,     //sound update funtion
+      0,0
+   },
+   {"tkotommy", //an original boxing game for 1943 hardware (pi-VAntAGE 0.4)
+      "TKO Tommy",
+      "tkotommy",
+      2,
+      {
+         {100000,_tkotommyRead,_1943Write,ReadPorts,WritePorts,_1943int,1},
+         {50000,_1943sndread,_1943sndwrite,ReadPorts,WritePorts,_1943sndint,4}
+      },
+      {
+         {_tkotommycode,_tkotommygfx,_tkotommycol,0},
+         {_tkotommysnd,0,0,0}
+      },
+      "",
+      {{""}},
+      1,
+      0,
+      bigpal,
+      {{224,256,24,0,8,0,3},{256,224,0,16,0,8,0}},
+      _1943inputs,
+      0,
+      init1943,clear1943,
+      _1943decodegfx,
+      _1943gfxs,
+      2048,  //number of characters
+      1,   //number of colours
+      2048,  //number of sprites
+      1,   //number of colours
+      640,    //number of big sprites (used for tiles, - 32x32)
+      1,
+      0,  //number of tiles
+      0,
+      0,    //rotate tiles
+      _1943setpal,0,0,
+      update1943scr,
+      _TKOTOMMYDIPS,
       0,0,1,0,0,ORIG_ROT_RIGHT,
       0,    //function to call before context swap
       0,    //function to call after context swap

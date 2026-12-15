@@ -49,7 +49,7 @@ with open(out, 'w') as f:
     for r in rows:
         name, desc, parent, cpus, rot, samples = r.split('|')
         st = ("Not yet tested on the Pi port (ROM set unavailable to the porter)" if name in untested
-              else "Original game for the Pi port (2026), ROM set included" if name == 'exile'
+              else "Original game for the Pi port (2026), ROM set included" if name in ('exile', 'tkotommy')
               else "Verified: identical to DOS VAntAGE 1.13p1")
         f.write(f"S|{name}|{desc}|{parent}|{cpus}|{rot}|{st}\n")
     f.write("# Unofficial VAntAGE roadmap - not emulated yet\n")

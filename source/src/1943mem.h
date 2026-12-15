@@ -28,6 +28,24 @@ struct MemoryReadByte _1943Read[] =
 };
 
 
+/* TKO Tommy (pi-VAntAGE 0.4): the 1943 board plus a trackball, read as
+   two free-running 8-bit counters like an arcade trackball board's:
+   c005 across, c006 down (screen directions). */
+UINT8 vt_tball_port(UINT32 offset, struct MemoryReadByte *mrb);
+struct MemoryReadByte _tkotommyRead[] =
+{
+   {0xc000,0xc002,ramread,NULL},
+   {0xc003,0xc003,dip1,NULL},
+   {0xc004,0xc004,dip2,NULL},
+   {0xc005,0xc006,vt_tball_port,NULL},
+   {0xc007,0xc007,_1943prot,NULL},
+   {0xd000,0xd7ff,ramread,NULL},
+   {0xe000,0xe7ff,ramread,NULL},
+   {0xe840,0xffff,ramread,NULL},
+   {(UINT32)0xffffffff,(UINT32)0xfffffff, NULL,NULL}
+};
+
+
 struct MemoryReadByte _1943sndread[] =
 {
    {0xc800,0xc800,_1942latchread,NULL},

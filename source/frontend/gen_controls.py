@@ -56,6 +56,8 @@ def main():
     for g in games:
         if g[0] == 'exile':   # original game for the Pi port: its own panel labels
             print('   { "exile", 1, 2, 8, 2, 1, { "Keith\'s grenade", "Mick\'s grenade", "" } },'); continue
+        if g[0] == 'tkotommy':
+            print('   { "tkotommy", 1, 2, 8, 2, 1, { "Right punch", "Left punch", "" } },'); continue
         name, parent = g[0], (g[1] if len(g) > 1 and g[1] != '-' else '')
         e = idx.get(name) or idx.get(parent) or idx.get(ALIAS.get(name, ''))
         ks = tabs.get(inputs.get(name, ''), set())

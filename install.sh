@@ -22,7 +22,7 @@ set -e
 DEST=/opt/vantage
 SRC="$(cd "$(dirname "$0")" && pwd)"
 USER_NAME="${SUDO_USER:-$USER}"
-AUTOSTART=0; BUILD=0; RMBUILD=0; AUTOREMOVE=1
+AUTOSTART=0; BUILD=1; RMBUILD=0; AUTOREMOVE=1 # rebuild for revised mouse action mapping
 BUILD_PKGS="build-essential libsdl2-dev zlib1g-dev"
 for a in "$@"; do
   case "$a" in
@@ -98,15 +98,18 @@ fi
 sudo chown -R "$USER_NAME": "$DEST"
 
 # data: never overwrite the user's ROMs or settings
-for d in roms sounds dips keys io precalc snapshot snaps hi; do
+for d in roms sounds dips keys io precalc snapshot snaps hi capture; do
   mkdir -p "$DEST/$d"
   [ -e "$DEST/$d/README.txt" ] || cp "$SRC/data/$d/README.txt" "$DEST/$d/" 2>/dev/null || true
 done
 # r38: Exile, the original game written for this port, ships with its ROM set
 # (r39: always refreshed, since each release may update it; it's not a user file)
 cp "$SRC/data/roms/exile.zip" "$DEST/roms/" 2>/dev/null || true
+# 0.4: so does TKO Tommy
+cp "$SRC/data/roms/tkotommy.zip" "$DEST/roms/" 2>/dev/null || true
+rm -f "$DEST/roms/ringside.zip" "$DEST/snaps/ringside.png"   # its name in the 0.4 test builds
 # Exile's screenshot is ours, so always refresh it (r56); your own F12 screenshots in snapshot/ still take priority
-cp "$SRC/data/snaps/exile.png" "$DEST/snaps/" 2>/dev/null || true
+cp "$SRC/data/snaps/exile.png" "$SRC/data/snaps/tkotommy.png" "$DEST/snaps/" 2>/dev/null || true
 rm -f "$DEST/snaps/exile.ppm"
 cp "$SRC/data/vantage.fnt" "$SRC/data/vantage-games.txt" "$SRC/data/vantage-snaps.txt" "$SRC/data/hiscore.dat" "$SRC/VANTAGE.DOC" "$DEST/"
 [ -e "$DEST/vantage.cfg" ] || cp "$SRC/data/vantage.cfg" "$DEST/"
@@ -120,8 +123,17 @@ if [ $BUILD = 1 ]; then
   echo "== building from source (takes ~15-20 minutes on a Pi Zero)"
   rm -rf /tmp/vantage-build && cp -r "$SRC/source" /tmp/vantage-build
   EXTRA=""; [ "$ARCH" = armhf ] && grep -q "ARMv6\|armv6" /proc/cpuinfo && EXTRA="PI=1"
-  make -C /tmp/vantage-build -j"$(nproc)" $EXTRA
-  cp /tmp/vantage-build/src/vantage /tmp/vantage-build/frontend/vantage-menu "$DEST/"
+  BUILD_LOG="$DEST/build.log"
+  JOBS="$(nproc)"
+  echo "make -C /tmp/vantage-build -j$JOBS $EXTRA"
+  if make -C /tmp/vantage-build -j"$JOBS" $EXTRA >"$BUILD_LOG" 2>&1; then
+    cp /tmp/vantage-build/src/vantage /tmp/vantage-build/frontend/vantage-menu "$DEST/"
+    echo "== build complete"
+  else
+    rc=$?
+    echo "!! build failed (exit $rc). See $BUILD_LOG" >&2
+    exit "$rc"
+  fi
   rm -rf /tmp/vantage-build
 else
   cp "$SRC/bin/vantage" "$SRC/bin/vantage-menu" "$DEST/"

@@ -55,6 +55,7 @@ static Uint32 fe_ticks(void) { return SDL_GetTicks() + ticks_base; }
 #ifdef __GLIBC__
 #include <execinfo.h>         /* r35: backtrace in the crash log */
 #endif
+#include "vt_png.h"         /* 0.3: Up + Coin screen captures */
 #include "version.h"          /* VT_RELEASE, from ../src */
 #include "hsfmt.h"            /* where each game keeps its top score (gen_hsfmt.py) */
 #include "fourway.h"          /* games built for a 4-way joystick, from ../src */
@@ -85,6 +86,7 @@ typedef struct {
    int joy;      /* r23: -1 default, 0 8-way (no filter), 1 4-way */
    int assist;   /* turn assist 0-50 (r24; r23 stored frames), -1 default, 0 off */
    int asnd;     /* r39: attract-mode sound: -1 as all games, 0 off, 1 on */
+   int swap12;   /* swap game action buttons 1 and 2 */
 } GOPT;
 
 static GAME games[MAXG];
@@ -290,7 +292,7 @@ static void load_cfg(void)
       if (sscanf(line, "game %63s %127[^\n]", k, v) == 2) {
          GOPT *o = getopt_for(k, 1);
          if (o) { o->speed = 100; o->joy = o->assist = o->asnd = -1;
-                  sscanf(v, "%d %d %d %d %d %d %d %d", &o->orient, &o->scan, &o->fskip, &o->smooth, &o->speed, &o->joy, &o->assist, &o->asnd); }
+                  sscanf(v, "%d %d %d %d %d %d %d %d %d", &o->orient, &o->scan, &o->fskip, &o->smooth, &o->speed, &o->joy, &o->assist, &o->asnd, &o->swap12); }
       }
    }
    fclose(f);
@@ -314,15 +316,16 @@ static void save_cfg(void)
            set_lastgame[0] ? set_lastgame : "-");
    fprintf(f, "scanlines=%d\nsaver=%d\nsaverstyle=%d\nhidelaunch=%d\nassistscale=1\nattractsound=%d\nkiosk=%d\n", set_scanall, set_saver, set_saverstyle, set_hidelaunch, set_attractall, set_kiosk);
    for (i = 0; i < ngopts; i++)
-      fprintf(f, "game %s %d %d %d %d %d %d %d %d\n", gopts[i].name, gopts[i].orient, gopts[i].scan, gopts[i].fskip, gopts[i].smooth, gopts[i].speed,
-              gopts[i].joy, gopts[i].assist, gopts[i].asnd);
+      fprintf(f, "game %s %d %d %d %d %d %d %d %d %d\n", gopts[i].name, gopts[i].orient, gopts[i].scan, gopts[i].fskip, gopts[i].smooth, gopts[i].speed,
+              gopts[i].joy, gopts[i].assist, gopts[i].asnd, gopts[i].swap12);
    for (i = 0; i < ngames; i++)          /* r33: games renamed in the menu */
       if (games[i].kind == 'S' && strcmp(games[i].desc, games[i].orig)) fprintf(f, "title %s %s\n", games[i].name, games[i].desc);
    fclose(f);
 }
 
 enum { A_NONE, A_UP, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_OPT, A_TAB, A_MENU, A_BACK,
-       A_CHAR, A_DEL, A_SAVE };   /* r33: typing on a keyboard while renaming a game */
+       A_CHAR, A_DEL, A_SAVE,      /* r33: typing on a keyboard while renaming a game */
+       A_REDRAW };                 /* 0.3: nothing to do but draw the screen again */
 static int text_mode;            /* r33: set while the rename screen is up */
 static char text_char;           /* the character typed, with A_CHAR */
 
@@ -473,6 +476,25 @@ static int jbutton_action(int b)
    return A_NONE;
 }
 
+static int vcfg_get(const char *key, char *out, size_t n);
+/* 0.4: the trackball settings, as the emulator reads them */
+static int tb_on = 1, tb_speed = 100;
+static void tball_read(void)          /* read again at most every 2 s, not on every motion event */
+{
+   static Uint32 last;
+   static int once;
+   char v[16];
+   if (once && SDL_GetTicks() - last < 2000) return;
+   once = 1;
+   last = SDL_GetTicks();
+   tb_on = !vcfg_get("trackball", v, sizeof v) || !*v || !strcasecmp(v, "yes") || !strcasecmp(v, "on") || !strcmp(v, "1");
+   tb_speed = vcfg_get("tballspeed", v, sizeof v) ? atoi(v) : 100;
+   if (tb_speed < 25 || tb_speed > 400) tb_speed = 100;
+}
+
+static int tball_on(void) { tball_read(); return tb_on; }
+static int tball_speed(void) { tball_read(); return tb_speed; }
+
 static int key_action(SDL_Keycode k)
 {
    switch (k) {
@@ -540,6 +562,34 @@ static int joy_direction(void)
 }
 
 static int hk_down, hk_used;    /* r25: SHIFT held, and whether a combo was used */
+/* 0.3: Up + Coin saves the screen to capture/, in either order.
+   - Up first: Up has already moved the selection, so those moves are undone
+     first (cap_undo Downs) and the screen is read once that is drawn.
+   - Coin first: Coin on its own waits COIN_WAIT ms for Up before it does its
+     usual job (back), so holding Coin and then pressing Up captures too.
+   The screen is read from the menu's canvas, which keeps the last frame. */
+#define COIN_WAIT 600
+static int cap_pending, cap_undo, up_moves;
+static Uint32 coin_wait;        /* when a lone Coin was pressed, 0 = none */
+static int coin_button(int b) { return jcfg ? b == jbtn[J_COIN] : (b == 6 || b == 8); }
+static void say(int err, const char *fmt, ...);
+static void capture_now(void)
+{
+   unsigned char *px = malloc((size_t)W * H * 3);
+   char fn[300];
+   cap_pending = 0;
+   vt_capture_name(fn, sizeof fn, "menu");
+   SDL_SetRenderTarget(ren, target);
+   if (px && SDL_RenderReadPixels(ren, NULL, SDL_PIXELFORMAT_RGB24, px, W * 3) == 0 && vt_write_png(fn, px, W, H, W * 3)) {
+      mlog("screen capture saved: %s", fn);
+      say(0, "Screen saved: %s", fn);
+   } else {
+      mlog("screen capture failed: %s", SDL_GetError());
+      say(1, "Couldn't save the screen to capture/");
+   }
+   SDL_SetRenderTarget(ren, NULL);
+   free(px);
+}
 
 static int wait_action(void)
 {
@@ -575,6 +625,8 @@ static int wait_action(void)
       }
    }
    for (;;) {
+      if (cap_undo > 0) { cap_undo--; return A_DOWN; }   /* 0.3: back to where Up was pressed */
+      if (cap_pending) { capture_now(); return A_REDRAW; }   /* the screen as drawn, then show the note */
       while (SDL_PollEvent(&e)) {
          switch (e.type) {
          case SDL_QUIT: set_exit_why(1, "SDL asked the menu to quit (SDL_QUIT event)"); running = 0; return A_MENU;
@@ -591,12 +643,40 @@ static int wait_action(void)
             if (!e.key.repeat) { int a = key_action(e.key.keysym.sym); if (a) { held = (a <= A_RIGHT) ? a : A_NONE; held_since = last_rep = SDL_GetTicks(); return a; } }
             break;
          case SDL_KEYUP: held = joyheld; break;
+         case SDL_MOUSEMOTION: {           /* 0.4: a trackball browses: a notch per 40 counts down, 80 across */
+            static int ax, ay;
+            if (!tball_on()) break;
+            ax += e.motion.xrel * tball_speed() / 100;
+            ay += e.motion.yrel * tball_speed() / 100;
+            if (ay >= 40) { ay = 0; ax = 0; return A_DOWN; }
+            if (ay <= -40) { ay = 0; ax = 0; return A_UP; }
+            if (ax >= 80) { ax = 0; ay = 0; return A_RIGHT; }
+            if (ax <= -80) { ax = 0; ay = 0; return A_LEFT; }
+            break;
+         }
+         case SDL_MOUSEBUTTONDOWN:         /* its button: left plays (like B1), right is options (B2) */
+            if (!tball_on() || text_mode) break;
+            if (e.button.button == SDL_BUTTON_LEFT) return A_OK;
+            if (e.button.button == SDL_BUTTON_RIGHT) return A_OPT;
+            break;
          case SDL_JOYHATMOTION:
          case SDL_JOYAXISMOTION:
             joy_mark_live(e.type == SDL_JOYHATMOTION ? e.jhat.which : e.jaxis.which, e.common.timestamp);
             break;
          case SDL_JOYBUTTONDOWN:
             joylive_button(e.jbutton.which);
+            if (coin_button(e.jbutton.button) && !text_mode && !hk_down) {   /* 0.3: Up + Coin = screen capture */
+               if (joy_direction() == A_UP) {
+                  cap_undo = up_moves;
+                  up_moves = 0;
+                  cap_pending = 1;
+                  held = A_NONE;
+                  joyheld = A_UP;          /* this Up is used up: nothing more until it's let go */
+                  break;
+               }
+               coin_wait = SDL_GetTicks() | 1;   /* on its own: wait a moment for Up */
+               break;
+            }
             if (hot_btn() >= 0 && e.jbutton.button == hot_btn()) {   /* r25: SHIFT */
                hk_down = 1; hk_used = 0;
                break;
@@ -617,6 +697,12 @@ static int wait_action(void)
             }
             break;
          case SDL_JOYBUTTONUP:
+            if (coin_wait && coin_button(e.jbutton.button)) {   /* 0.3: a lone Coin tap - its usual job now */
+               int a = jbutton_action(e.jbutton.button);
+               coin_wait = 0;
+               if (a != A_NONE) return a;
+               break;
+            }
             if (hk_down && e.jbutton.button == hot_btn()) {
                int a;
                hk_down = 0;
@@ -635,15 +721,30 @@ static int wait_action(void)
       }
       {  /* stick / d-pad, polled from pads that have reported at least once */
          int d = joy_direction();
+         if (coin_wait) {                  /* 0.3: Coin held, waiting for Up */
+            if (d == A_UP) {
+               coin_wait = 0;
+               cap_pending = 1;
+               held = A_NONE;
+               joyheld = A_UP;             /* this Up doesn't move anything */
+               return A_REDRAW;
+            }
+            if (SDL_GetTicks() - coin_wait >= COIN_WAIT) {   /* no Up: Coin does its usual job */
+               int a = jbutton_action(jcfg ? jbtn[J_COIN] : 8);
+               coin_wait = 0;
+               if (a != A_NONE) return a;
+            }
+         }
          if (d != joyheld) {
             joyheld = d;
             held = d;
+            up_moves = d == A_UP ? 1 : 0;
             if (d) { held_since = last_rep = SDL_GetTicks(); return d; }
          }
       }
       if (held) {
          Uint32 t = SDL_GetTicks();
-         if (t - held_since > 350 && t - last_rep > 70) { last_rep = t; return held; }
+         if (t - held_since > 350 && t - last_rep > 70) { last_rep = t; if (held == A_UP && joyheld == A_UP) up_moves++; return held; }
       }
       return A_NONE;
    }
@@ -1954,6 +2055,7 @@ static int video_open(void)
    }
    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
    SDL_ShowCursor(SDL_DISABLE);
+   if (tball_on()) SDL_SetRelativeMouseMode(SDL_TRUE);   /* 0.4: trackball motion, no pointer */
    build_bitmap_font();
    build_decor();
    W = H = 0;                     /* begin_frame sizes the canvas and fonts */
@@ -2291,6 +2393,7 @@ static void launch(GAME *g)
    pid = fork();
    if (pid == 0) {
       quiet_child();
+      setenv("VANTAGE_SWAP12", o && o->swap12 ? "1" : "0", 1);
       execv("./vantage", argv);
       perror("vantage-menu: cannot start ./vantage");
       _exit(127);
@@ -2367,6 +2470,7 @@ static void options_line(GAME *g, char *out, size_t n)
    GOPT *o = getopt_for(g->name, 0);
    out[0] = 0;
    if (!o) return;
+   if (o->swap12) snprintf(out, n, "buttons 1 & 2 swapped");
    if (o->orient) snprintf(out + strlen(out), n - strlen(out), "%s%s", out[0] ? "  -  " : "", orient[o->orient & 3]);
    if (o->scan >= 0) { char t[16]; snprintf(out + strlen(out), n - strlen(out), "%sscanlines %s", out[0] ? "  -  " : "", scan_text(o->scan, t, sizeof t, "")); }
    if (o->fskip >= 0) snprintf(out + strlen(out), n - strlen(out), "%sframe skip %d", out[0] ? "  -  " : "", o->fskip);
@@ -2600,7 +2704,7 @@ static void draw_info(GAME *g, int x, int y, int w)
             else {
                buf[0] = 0;
                for (i = 0; i < c->nbtn && i < 3; i++)
-                  snprintf(buf + strlen(buf), sizeof buf - strlen(buf), "%sButton %d: %s", i ? (use_ttf ? "   \xc2\xb7   " : "   ") : "", i + 1, c->btn[i][0] ? c->btn[i] : "-");
+                  snprintf(buf + strlen(buf), sizeof buf - strlen(buf), "%sButton %d: %s", i ? (use_ttf ? "   \xc2\xb7   " : "   ") : "", i + 1, c->btn[(i < 2 && c->nbtn >= 2 && getopt_for(g->name, 0) && getopt_for(g->name, 0)->swap12) ? 1-i : i][0] ? c->btn[(i < 2 && c->nbtn >= 2 && getopt_for(g->name, 0) && getopt_for(g->name, 0)->swap12) ? 1-i : i] : "-");
             }
             text_fit(F_SMALL, buf, w, fit, sizeof fit);
             text_draw(F_SMALL, fit, x, y, 0xf0d890, 235, 0, 1);
@@ -3127,8 +3231,8 @@ static void options_screen(GAME *g)
    static const char *orient[4] = { "Auto (upright on a TV)", "Original rotation", "Rotate left", "Rotate right" };
    GOPT *o = getopt_for(g->name, 1);
    int sel = 0;
-   char items[14][96];
-   const char *ip[14];
+   char items[15][96];
+   const char *ip[15];
    read_joy_defaults();
    for (;;) {
       int i, four = effective_fourway(g->name, o);
@@ -3169,12 +3273,14 @@ static void options_screen(GAME *g)
       }
       if (strcmp(g->desc, g->orig)) snprintf(items[12], 96, "Rename (original: %s)", g->orig);   /* r33 */
       else snprintf(items[12], 96, "Rename");
-      snprintf(items[13], 96, "Done");
-      for (i = 0; i < 14; i++) ip[i] = items[i];
+      snprintf(items[13], 96, "Swap Buttons 1 & 2: %s", o->swap12 ? "on" : "off");
+      snprintf(items[14], 96, "Done");
+      for (i = 0; i < 15; i++) ip[i] = items[i];
       menu_note = "4-way ignores d-pad diagonals. Turn assist 0-50: how long a quick tap still turns.";
-      sel = menu(g->desc, ip, 14, sel);
+      sel = menu(g->desc, ip, 15, sel);
       menu_note = NULL;
-      if (sel < 0 || sel == 13) break;
+      if (sel < 0 || sel == 14) break;
+      if (sel == 13) o->swap12 = !o->swap12;
       if (sel == 12) { if (rename_screen(g)) save_cfg(); continue; }
       if (sel == 7) o->asnd = o->asnd < 0 ? 0 : o->asnd == 0 ? 1 : -1;   /* default -> off -> on (r39) */
       if (sel == 5) o->joy = o->joy < 0 ? 1 : o->joy == 1 ? 0 : -1;        /* default -> 4-way -> 8-way */
@@ -3651,6 +3757,8 @@ static const VOPT vopts[] = {
    VBOOL("fourway", "4-way joystick in maze games", 0, "On: Pac-Man and the other maze games take one direction at a time.", VG_CTL),
    VBOOL("fourwayall", "4-way joystick in every game", 0, "4-way in all games, not only the maze games.", VG_CTL),
    VNUM("turnassist", "Turn assist", 20, 0, 50, 5, "", "How long a quick d-pad turn is remembered (0 = off, as the arcade).", VG_CTL),
+   VBOOL("trackball", "Trackball", 1, "A USB trackball or mouse moves the menu and player 1 in every game; the joystick wins.", VG_CTL),
+   VNUM("tballspeed", "Trackball speed", 100, 25, 400, 25, "%", "How far a roll of the ball goes. 100 = normal.", VG_CTL),
    VBOOL("hiscore", "Keep high scores", 1, "Save each game's high score table between sessions.", VG_CTL),
    VDIR("rompath", "ROM sets", "roms", "Where the ROM zips are. The menu looks there too."),
    VDIR("samples", "Samples", "sounds", "Where MAME-style sample sets are."),

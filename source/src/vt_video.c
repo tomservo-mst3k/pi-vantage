@@ -6,6 +6,7 @@
  * converts it through the emulated VGA DAC palette to RGB565 and lets the
  * GPU scale it (KMS/DRM + GLES2 on the Pi, no desktop needed).
  */
+#include "vt_png.h"   /* 0.3: Up + Coin screen captures */
 #include <SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -16,6 +17,8 @@
 #include "globals.h"
 #include "twk.h"
 #include "vt_platform.h"
+int vt_capture_req;              /* 0.3: Up + Coin pressed - save this frame */
+static void capture_save(void);
 
 /* ---- globals that used to live in twk.c / vesa.c ---- */
 int scr_x_size = 256;
@@ -269,6 +272,7 @@ static void present_surface(const unsigned char *src, int xs, int ys)
    if (SDL_MUSTLOCK(ws)) SDL_UnlockSurface(ws);
    r.x = x0; r.y = y0; r.w = dw; r.h = dh;
    SDL_UpdateWindowSurfaceRects(win, &r, 1);
+   if (vt_capture_req) capture_save();
 }
 
 /* ---- -snapshot: score candidate frames in memory, write only the best ---- */
@@ -325,6 +329,31 @@ void vt_snap_finish(void)
    fclose(f);
    rename(tmp, vt_snapfile);
    printf("snapshot: frame %ld (score %d) -> %s\n", snap_bframe, snap_bscore, vt_snapfile);
+}
+
+/* 0.3: Up + Coin saves the screen as shown - scaled, with scanlines - to
+   capture/<game>-YYYYMMDD-HHMMSS.png */
+static void capture_save(void)
+{
+   extern pBOARD pBoard;
+   char fn[300];
+   unsigned char *px = NULL;
+   int w = 0, h = 0, ok = 0;
+   vt_capture_req = 0;
+   vt_capture_name(fn, sizeof fn, pBoard ? pBoard->name : "game");
+   if (ren) {
+      SDL_GetRendererOutputSize(ren, &w, &h);
+      if (w > 0 && h > 0 && (px = malloc((size_t)w * h * 3)) != NULL &&
+          SDL_RenderReadPixels(ren, NULL, SDL_PIXELFORMAT_RGB24, px, w * 3) == 0)
+         ok = vt_write_png(fn, px, w, h, w * 3);
+   } else if (win) {                    /* the software path draws into the window surface */
+      SDL_Surface *ws = SDL_GetWindowSurface(win), *c = ws ? SDL_ConvertSurfaceFormat(ws, SDL_PIXELFORMAT_RGB24, 0) : NULL;
+      if (c) { ok = vt_write_png(fn, c->pixels, c->w, c->h, c->pitch); SDL_FreeSurface(c); }
+   }
+   free(px);
+   if (ok) printf("Screen capture saved: %s\n", fn);
+   else printf("Screen capture failed: %s\n", SDL_GetError());
+   fflush(stdout);
 }
 
 void vt_present(const unsigned char *src, int xs, int ys)
@@ -427,6 +456,7 @@ void vt_present(const unsigned char *src, int xs, int ys)
          }
       }
    }
+   if (vt_capture_req) capture_save();
    SDL_RenderPresent(ren);
 }
 

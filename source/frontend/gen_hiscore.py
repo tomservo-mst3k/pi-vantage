@@ -11,7 +11,7 @@ print('; unchanged from MAME\'s plugins/hiscore/hiscore.dat, maintained by Leeze
 print('; contributors (based on the unofficial hiscore.dat from highscore.mameworld.info).')
 print('; Format: name lines, then @:maincpu,program,<addr>,<len>,<first byte>,<last byte>')
 print()
-OVERRIDDEN = {'theend', 'earthinv', 'zigzag'}
+OVERRIDDEN = {'theend', 'earthinv', 'zigzag', 'tkotommy'}
 group, names, entries = [], set(), False
 def flush():
     if names & want and entries and not (names & OVERRIDDEN):
@@ -36,3 +36,7 @@ print(';--- VAntAGE overrides (from MAME 2003-Plus hiscore.dat) ---')
 print('theend:\ntheends:\n@:maincpu,program,43c0,0f,00,00\n@:maincpu,program,40a8,03,00,00\n@delay=3.5\n')
 print('earthinv:\n@:maincpu,program,20f4,02,00,00\n')
 print('zigzag:\n@:maincpu,program,4280,3,00,00\n@:maincpu,program,5242,1,10,10\n@:maincpu,program,5222,1,10,10\n@:maincpu,program,5202,1,10,10\n@:maincpu,program,51e2,1,10,10\n@:maincpu,program,51c2,1,00,00\n@:maincpu,program,51a2,1,00,00\n')
+
+# Original game: 70-byte table, default 30,000 BCD.
+print(';--- Original VAntAGE games ---')
+print('tkotommy:\n@:maincpu,program,e100,46,03,01\n')
