@@ -2,7 +2,11 @@
 
 **0.4.1 installation:** this package builds the emulator and menu from source on the Pi. Allow approximately 15–20 minutes on a Pi Zero.
 
-**New in 0.4.1:** a gamepad now works for leaving a game or reaching the System menu straight after a fresh install, with no setup. Hold **SELECT + START** together (found by name, so it works on any pad SDL knows), or hold **B1 + Down for 3 seconds** from any input: a USB pad or stick, a keyboard, or a keyboard encoder such as a PiTrackCoder Pico with a CX-40, even with only one button. The first time the menu starts with a pad connected it says what the defaults are and offers the button setup. *System > Reset joystick settings* now gives a completely clean start for trying another pad. See *Default buttons*, below.
+**New in 0.4.1:** a gamepad now works for leaving a game or reaching the System menu straight after a fresh install, with no setup.
+
+Hold **SELECT + START** together (found by name, so it works on any pad SDL knows), or hold **B1 + Down for 3 seconds** from any input: a USB pad or stick, a keyboard, or a keyboard encoder such with a CX-40, even with only one button.
+
+The first time the menu starts with a pad connected it says what the defaults are and offers the button setup. *System > Reset joystick settings* now gives a completely clean start for trying another pad. See *Default buttons*, below.
 
 
 - **pi-VAntAGE:** a Raspberry Pi port of VAntAGE (the Vertical ANTiquated Arcade Game Emulator), the DOS emulator Brian Lewis created in 2001. It's built from VAntAGE 1.13p1, a later update by a contributor, moved from DOS to Linux and SDL2.
