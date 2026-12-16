@@ -4171,6 +4171,36 @@ static void system_menu(void)
    }
 }
 
+/* Ask once per joystick model, including devices connected after startup. */
+/* Ask once per joystick model, including devices connected after startup. */
+static int offer_joystick_setup(void)
+{
+   static char checked[4][33];
+   static const char *choices[] = { "Configure joystick", "Keep current settings" };
+   int i, shown = 0;
+   if (set_kiosk) return 0;
+   for (i = 0; i < njoys && running; ++i) {
+      char guid[33], path[64];
+      int choice;
+      FILE *marker;
+      if (!SDL_JoystickGetAttached(joys[i])) continue;
+      SDL_JoystickGetGUIDString(SDL_JoystickGetGUID(joys[i]), guid, sizeof guid);
+      if (!strcmp(checked[i], guid)) continue;
+      strcpy(checked[i], guid);
+      snprintf(path, sizeof path, "joypad-%s.seen", guid);
+      if (exists(path)) continue;
+      menu_note = SDL_JoystickName(joys[i]);
+      shown = 1;
+      choice = menu("New joystick found", choices, 2, 0);
+      menu_note = NULL;
+      if (!running || choice < 0) continue;
+      if (choice == 0) joystick_setup();
+      marker = fopen(path, "a");
+      if (marker) fclose(marker);
+   }
+   return shown;
+}
+
 int main(int argc, char **argv)
 {
    set_autosnaps = 3;
@@ -4251,6 +4281,8 @@ int main(int argc, char **argv)
    last_tick = SDL_GetTicks();
    while (running) {
       int rows, a;
+      if (offer_joystick_setup()) dirty = 1;
+      if (!running) break;
       Uint32 now;
       double dt;
       if (sel >= nlist) sel = nlist ? nlist - 1 : 0;
