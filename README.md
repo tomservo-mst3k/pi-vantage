@@ -1,13 +1,15 @@
-# pi-VAntAGE 0.4: VAntAGE for Raspberry Pi
+# pi-VAntAGE 0.4.1: VAntAGE for Raspberry Pi
 
-**0.4 installation:** this package builds the emulator and menu from source on the Pi to include the updated mouse action mapping. Allow approximately 15–20 minutes on a Pi Zero.
+**0.4.1 installation:** this package builds the emulator and menu from source on the Pi. Allow approximately 15–20 minutes on a Pi Zero.
+
+**New in 0.4.1:** a gamepad now works for leaving a game or reaching the System menu straight after a fresh install, with no setup. Hold **SELECT + START** together (found by name, so it works on any pad SDL knows), or hold **B1 + Down for 3 seconds** from any input: a USB pad or stick, a keyboard, or a keyboard encoder such as a PiTrackCoder Pico with a CX-40, even with only one button. The first time the menu starts with a pad connected it says what the defaults are and offers the button setup. *System > Reset joystick settings* now gives a completely clean start for trying another pad. See *Default buttons*, below.
 
 
 - **pi-VAntAGE:** a Raspberry Pi port of VAntAGE (the Vertical ANTiquated Arcade Game Emulator), the DOS emulator Brian Lewis created in 2001. It's built from VAntAGE 1.13p1, a later update by a contributor, moved from DOS to Linux and SDL2.
 - **Raspberry Pi Zero / Zero W:** the target (ARM1176, ARMv6); it also runs on any other Pi or Linux PC.
 - **92 supported games** with a joystick-driven game menu, including two original games written for this port: **Exile** and **TKO Tommy**.
 - **ROMs are not included**, except those of the two original games (`data/roms/exile.zip` and `data/roms/tkotommy.zip`, source in `source/exile/` and `source/tkotommy/`). VAntAGE's licence (VANTAGE.DOC) allows non-commercial distribution with source and without ROMs or other copyrighted material.
-- **Release name:** 0.4. The only official public releases are 0.1, 0.2 and 0.4. Version 0.3 was for internal use only and was never publicly released. 0.1 was the first release as a project of its own, after 62 test builds (r1 to r62, listed in `RELEASE-HISTORY.md`). Set in `source/src/version.h` and shown at the top right of the menu and by `vantage -listgames`.
+- **Release name:** 0.4.1, a small update to 0.4. The only official public releases before it are 0.1, 0.2 and 0.4. Version 0.3 was for internal use only and was never publicly released. 0.1 was the first release as a project of its own, after 62 test builds (r1 to r62, listed in `RELEASE-HISTORY.md`). Set in `source/src/version.h` and shown at the top right of the menu and by `vantage -listgames`.
 
 ## Contents
 
@@ -66,10 +68,23 @@ For the selected game it shows:
 | Move / page | Up, Down / Left, Right | stick or hat | stick or hat |
 | Play | Left Ctrl or Enter | BUTTON 1 | 0 |
 | Game options | Left Alt or Space | BUTTON 2 | 1 |
-| Next / previous tab | 1 or Tab / 5 or Backspace | START / COIN | 9 / 8 |
-| System menu | Esc | EXIT, or START + COIN | 10, or 9 + 8 together |
+| Next tab / back | 1 or Tab / 5 or Backspace | START / COIN | START / SELECT (see below) |
+| System menu | Esc | EXIT, or START + COIN | GUIDE (home) if the pad has one, or SELECT + START together |
 
-Pad buttons are numbered from 0, as the pad reports them. BUTTON 1, BUTTON 2 and so on are game functions you can put on any button.
+Pad buttons are numbered from 0, as the pad reports them. BUTTON 1, BUTTON 2 and so on are game functions you can put on any button. Before you configure anything, every other button does nothing in the menu (in 0.4 they all selected).
+
+### Default buttons (before any setup)
+
+With no `joystick.cfg`, a pad works like this on a fresh install:
+
+- **Button 0 = B1** (play, fire) and **button 1 = B2** (game options, jump), as the pad reports them.
+- **SELECT, START and GUIDE** are found by name in SDL's game controller database, which knows most USB pads (Xbox, PlayStation and many more), so the combination works whatever the pad's button numbers. You can add pads to `/opt/vantage/gamecontrollerdb.txt`. A pad SDL doesn't know uses its last two buttons: 8 and 9 on a pad with ten or more buttons (button 10, if there is one, acts as GUIDE), otherwise the last two.
+- **SELECT + START together** open the System menu in the menu and leave a game. A **GUIDE / home** button on its own does the same in a game.
+- **B1 + Down held for 3 seconds** leaves a game with no SELECT, START or Esc needed: the way out for a Sega 3-button pad or a one-button Atari CX-40. It is the same on every input, because it reads the keys the emulator ends up with: Left Ctrl + Down arrow (player 2: A + F) on a keyboard or an encoder such as a PiTrackCoder Pico, or the pad's BUTTON 1 + Down wired straight to the Pi. A CX-40 on a Pico and on a USB adapter therefore behave the same. It is always on, and letting go cancels it. In the menu, B1 plays the selected game, so the gesture is for games only.
+- **New pads:** each pad is recognised by its GUID (listed in `vantage-menu.log`). The first time the menu sees a pad it hasn't met before, at start-up or when you plug it in, it shows *Gamepad found* with *Use the default buttons* or *Set up the buttons now*. A pad with too few buttons for SELECT + START is offered the setup first. Every pad's choice and button setup is kept in `joypads/`, so a pad you've used before gets its own settings back whenever it is connected, and a different pad doesn't change them.
+- **Trying another pad:** *System > Reset joystick settings* clears `joystick.cfg`, every pad's saved setup in `joypads/`, any per-game or default pad setups made in VAntAGE's Tab menu (`keys/*.joy`) and the memory of which pads were offered the choice, keeping the old files with a `.old` ending. The connected pad is offered the choice again straight away.
+
+Some USB adapters number the buttons differently from the pad they are built for; *System > Configure joystick* is the answer if the defaults land on the wrong buttons. `vantage-menu.log` lists each pad's name, button count, default SELECT, START and GUIDE, and its GUID.
 
 ### Game options
 
@@ -115,8 +130,8 @@ Text uses DejaVu Sans through SDL2_ttf (the installer adds both); without them t
 The setup is saved in `/opt/vantage/joystick.cfg` and used in the menu and every game: fire buttons, coin, start, EXIT (back to the menu), PAUSE and VAntAGE's Tab menu. A second stick plays as player 2. A game given its own setup in VAntAGE's Tab menu (`keys/<game>.joy`, up to 10 buttons) keeps it. Keyboard encoders such as the I-PAC use the keyboard keys.
 
 - **SHIFT (hotkey):** one button, START by default, gives other buttons a second function while held, like the hotkey in RetroArch. The default is START + COIN = exit the game (the System menu, in the menu). Shifted functions: exit game, pause, VAntAGE menu, insert coin, reset game and screenshot. SHIFT's own function happens on release if no combo was used. *System > SHIFT functions* locks combos you don't want, e.g. reset on a public cabinet; exit can't be locked while it's the only way out of a game.
-- **Resetting:** *System > Reset joystick settings* goes back to the defaults (0 selects, 1 back, 9 / 8 tabs, START + COIN or 10 for the System menu) and keeps the old file as `joystick.cfg.old`. If a setup leaves a menu function without a button, its default button still works, so you can't be locked out.
-- **No keyboard needed:** START + COIN leaves a game and opens the System menu, which has *Configure joystick*, *Exit to Linux*, *Reboot* and *Shut down*. A keyboard is only needed if the pad has no COIN, no EXIT and no exit combo; *Configure joystick* warns when it saves such a setup.
+- **Resetting:** *System > Reset joystick settings* goes back to the defaults (0 selects, 1 is options, SELECT and START found as above, SELECT + START or GUIDE for the System menu), keeps the old file as `joystick.cfg.old` and also clears the per-game pad setups (see *Default buttons*). If a setup leaves a menu function without a button, its default button still works, so you can't be locked out.
+- **No keyboard needed:** START + COIN (SELECT + START before any setup) leaves a game and opens the System menu, which has *Configure joystick*, *Exit to Linux*, *Reboot* and *Shut down*. A keyboard is only needed if the pad has no COIN, no EXIT and no exit combo; *Configure joystick* warns when it saves such a setup.
 
 ### System menu
 
@@ -173,7 +188,7 @@ For a cabinet that others play: settings are locked so nothing can be changed by
 ## Logs and troubleshooting
 
 All in `/opt/vantage`:
-- `vantage-menu.log`: each menu start, every game launched and how it ended, the screen being taken back after each game, and why the menu stopped, with a backtrace if it crashed. Rotated to `.old` past 1 MB.
+- `vantage-menu.log`: each menu start, the pads found with their default SELECT / START / GUIDE and GUID, every game launched and how it ended, the screen being taken back after each game, and why the menu stopped, with a backtrace if it crashed. Rotated to `.old` past 1 MB.
 - `vantage-last.log`: what the emulator printed during the last game (written when the menu was started from a shell with *Hide launch screen* on).
 
 If the menu drops back to the command line it says why on the terminal. To report a problem, copy both logs before playing again: `cp /opt/vantage/vantage-*.log ~/`. With autostart, see also `journalctl -u vantage-menu -b`.
@@ -199,7 +214,7 @@ Other keys:
 - **F11:** show FPS.
 - **F12:** screenshot.
 
-Gamepads are detected automatically and use the menu's joystick setup.
+Gamepads are detected automatically and use the menu's joystick setup, or the default buttons if there is none (see *Default buttons*). **B1 + Down held for 3 seconds** leaves a game from any input (keyboard, encoder or pad). On a pad with no joystick setup, **SELECT + START** does too.
 
 - **Trackball:** a USB trackball (or any mouse) works with no setup, for a Centipede-style cabinet with a ball and one button. In the menu, roll up and down to browse and across to turn the page; the left button plays the game, the right button opens its options. In every game it moves player 1: rolling the ball presses the joystick that way (a flick moves a step, a steady roll keeps going, rolling two ways at once gives a diagonal), and left mouse button is action 1; right mouse button is action 2. A joystick, d-pad or key direction always takes priority: while one is held, the ball is ignored. 4-way games still get one direction at a time. TKO Tommy reads the ball directly (see below). `trackball=no` turns it off, `tballspeed` sets how far a roll goes.
 - **D-pads in maze games:** Pac-Man, Donkey Kong, Mr. Do! and the other 36 maze games were built for a 4-way stick. With a d-pad or 8-way stick, a change of direction passes through a diagonal. Everything is set up for an 8-way stick by default. For a d-pad, turn on `fourway=yes` (*System > Emulator settings > Controls and high scores*, or per game with *Joystick: 4-way*), which makes only the newest direction count, and turn assist (`turnassist`, 0–50, default 20) remembers a quick turn tap so it still turns at the next junction (0 = off, as the arcade; each 10 adds 6 frames, so 20 is about 0.2 s and 50 half a second). Built for d-pads such as the Gravis GamePad Pro: a thumb landing on the diagonal counts as a turn, and rolling back onto the way you were going doesn't cancel a turn you've just made. Both settings can be set per game in its options.
