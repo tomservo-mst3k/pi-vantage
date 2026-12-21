@@ -3323,6 +3323,49 @@ static BOARD boards[]=
       YM2203_sh_update,     //sound update funtion
       0,0
    },
+   {"kungwow", //an original fighting game for 1943 hardware (pi-VAntAGE 0.4.4)
+      "Kung Wow",
+      "kungwow",
+      2,
+      {
+         {100000,_tkotommyRead,_1943Write,ReadPorts,WritePorts,_1943int,1},
+         {50000,_1943sndread,_1943sndwrite,ReadPorts,WritePorts,_1943sndint,4}
+      },
+      {
+         {_kungwowcode,_kungwowgfx,_kungwowcol,0},
+         {_kungwowsnd,0,0,0}
+      },
+      "",
+      {{""}},
+      1,
+      0,
+      bigpal,
+      {{224,256,24,0,8,0,3},{256,224,0,16,0,8,0}},
+      _1943inputs,
+      0,
+      init1943,clear1943,
+      _1943decodegfx,
+      _1943gfxs,
+      2048,  //number of characters
+      1,   //number of colours
+      2048,  //number of sprites
+      1,   //number of colours
+      640,    //number of big sprites (used for tiles, - 32x32)
+      1,
+      0,  //number of tiles
+      0,
+      0,    //rotate tiles
+      _1943setpal,0,0,
+      update1943scr,
+      _KUNGWOWDIPS,
+      0,0,1,0,0,ORIG_ROT_RIGHT,
+      0,    //function to call before context swap
+      0,    //function to call after context swap
+      1,    //divisor of CPUs, or no cycles to execute on each CPU (if >20)
+      _1943sndinit,    //sound init function
+      YM2203_sh_update,     //sound update funtion
+      0,0
+   },
    {"1943kai", //Capcom
       "1943 Kai",
       "1943kai",

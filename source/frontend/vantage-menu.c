@@ -40,15 +40,23 @@ static Uint32 fe_ticks(void) { return SDL_GetTicks() + ticks_base; }
 #include <unistd.h>
 #include <signal.h>
 #include <termios.h>
+#include <sys/ioctl.h>
+#include <poll.h>
 #include <fcntl.h>
 #include <time.h>
 #include <stdarg.h>
 #include <dirent.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <ifaddrs.h>
 #include <dlfcn.h>
 #include <zlib.h>
 #include <sys/stat.h>
 #include <math.h>
 #include <sys/wait.h>
+#include <glob.h>
+#include <utime.h>
 #include <sys/types.h>
 #include <sys/resource.h>
 #include <errno.h>
@@ -56,7 +64,10 @@ static Uint32 fe_ticks(void) { return SDL_GetTicks() + ticks_base; }
 #include <execinfo.h>         /* r35: backtrace in the crash log */
 #endif
 #include "vt_png.h"         /* 0.3: Up + Coin screen captures */
+#include "menu_sounds.h"      /* 0.4.6.8: the click and the pew */
 #include "version.h"          /* VT_RELEASE, from ../src */
+#include "sysvol.h"           /* 0.4.8: system volume 0-11, from ../src */
+#include "padroles.h"         /* 0.4.2: SELECT / START / GUIDE of a pad, from ../src */
 #include "hsfmt.h"            /* where each game keeps its top score (gen_hsfmt.py) */
 #include "fourway.h"          /* games built for a 4-way joystick, from ../src */
 #include "ctlinfo.h"          /* r31: players, joystick and button names (gen_controls.py) */
@@ -104,8 +115,10 @@ static int set_kiosk = 0;        /* 0.2: kiosk mode - settings locked, System me
 static int set_attractall = -1; /* r39: attract-mode sound for all games: -1 vantage.cfg, 0 off, 1 on */
 static int set_scanall = -1;    /* r14: scanlines for all games: -1 vantage.cfg, 0 off, 25..100 */
 static int set_saver = 10;      /* r14: screensaver after this many idle minutes (0 = never) */
-static int set_saverstyle = 0;  /* 0 slideshow of screenshots, 1 dim the menu, 2 blank */
+static int set_saverstyle = 0;  /* 0 slideshow of screenshots, 1 dim the menu, 2 blank, 3 display off (sleep, 0.4.6.2) */
 static int set_assistscale;      /* r24: fe.cfg's turn assist values are 0-50, not frames */
+static int set_sysvol = SYSVOL_DEFAULT;   /* 0.4.8: overall volume 0-11 (menu sounds and every game) */
+static int set_menusound = 1;   /* 0.4.6.8: a soft click in the list and a faint pew when a game starts */
 static int set_hidelaunch = 1;  /* r22: keep the text console blank and quiet around games */
 
 static SDL_Window *win;
@@ -147,11 +160,27 @@ static void mlog(const char *fmt, ...)
    fflush(mlog_f);
 }
 
+/* 0.4.6.6: every log lives in the logs/ folder (also reachable from the remote access page); logs left in
+   the old places by an earlier version are moved there once */
+static void logs_init(void)
+{
+   static const char *old[][2] = { { "vantage-menu.log", "logs/vantage-menu.log" }, { "vantage-menu.log.old", "logs/vantage-menu.log.old" },
+                                   { "vantage-last.log", "logs/vantage-last.log" }, { "vantage.log", "logs/vantage.log" },
+                                   { "build.log", "logs/build.log" }, { "snaps/download.log", "logs/download.log" },
+                                   { "snaps/download.old.log", "logs/download.old.log" } };
+   unsigned i;
+   struct stat st;
+   mkdir("logs", 0755);
+   for (i = 0; i < sizeof old / sizeof old[0]; i++)
+      if (stat(old[i][0], &st) == 0 && stat(old[i][1], &st) != 0) rename(old[i][0], old[i][1]);
+}
+
 static void mlog_open(void)
 {
    struct stat st;
-   if (stat("vantage-menu.log", &st) == 0 && st.st_size > 1024 * 1024) rename("vantage-menu.log", "vantage-menu.log.old");
-   mlog_f = fopen("vantage-menu.log", "a");
+   logs_init();
+   if (stat("logs/vantage-menu.log", &st) == 0 && st.st_size > 1024 * 1024) rename("logs/vantage-menu.log", "logs/vantage-menu.log.old");
+   mlog_f = fopen("logs/vantage-menu.log", "a");
 }
 
 static long mem_kb(void)                 /* the menu's memory use (VmRSS) */
@@ -275,6 +304,8 @@ static void load_cfg(void)
       if (sscanf(line, "attractsound=%d", &set_attractall) == 1) continue;
       if (sscanf(line, "saver=%d", &set_saver) == 1) continue;
       if (sscanf(line, "hidelaunch=%d", &set_hidelaunch) == 1) continue;
+      if (sscanf(line, "menusound=%d", &set_menusound) == 1) continue;
+      if (sscanf(line, "sysvol=%d", &set_sysvol) == 1) { if (set_sysvol < 0 || set_sysvol > SYSVOL_MAX) set_sysvol = SYSVOL_DEFAULT; continue; }
       if (sscanf(line, "assistscale=%d", &set_assistscale) == 1) continue;
       if (sscanf(line, "saverstyle=%d", &set_saverstyle) == 1) continue;
       if (sscanf(line, "snapmode=%d", &set_autosnaps) == 1) { set_snapmode_seen = 1; continue; }
@@ -314,7 +345,8 @@ static void save_cfg(void)
    fprintf(f, "# VAntAGE frontend settings\nrotdisplay=%d\nhidemissing=%d\npixelperfect=%d\nsnapmode=%d\nfont=%s\nfontregular=%s\nautostart=%s\nlastgame=%s\n",
            set_rotdisplay, set_hidemissing, set_pixelperfect, set_autosnaps, set_font_bold, set_font_reg, set_autostart[0] ? set_autostart : "-",
            set_lastgame[0] ? set_lastgame : "-");
-   fprintf(f, "scanlines=%d\nsaver=%d\nsaverstyle=%d\nhidelaunch=%d\nassistscale=1\nattractsound=%d\nkiosk=%d\n", set_scanall, set_saver, set_saverstyle, set_hidelaunch, set_attractall, set_kiosk);
+   fprintf(f, "sysvol=%d\n", set_sysvol);
+   fprintf(f, "scanlines=%d\nsaver=%d\nsaverstyle=%d\nhidelaunch=%d\nmenusound=%d\nassistscale=1\nattractsound=%d\nkiosk=%d\n", set_scanall, set_saver, set_saverstyle, set_hidelaunch, set_menusound, set_attractall, set_kiosk);
    for (i = 0; i < ngopts; i++)
       fprintf(f, "game %s %d %d %d %d %d %d %d %d %d\n", gopts[i].name, gopts[i].orient, gopts[i].scan, gopts[i].fskip, gopts[i].smooth, gopts[i].speed,
               gopts[i].joy, gopts[i].assist, gopts[i].asnd, gopts[i].swap12);
@@ -375,6 +407,10 @@ static int jcfg;                /* 1 when joystick.cfg was found */
 
 static int jlock[J_N];          /* r27: shifted functions locked out (System > SHIFT functions) */
 
+/* 0.4.2: without joystick.cfg, SELECT, START and GUIDE are the buttons SDL's pad database names for the pad
+   that was last used (the old fixed 8, 9 and 10 for a pad it doesn't know), see padroles.h */
+static PadRoles defroles = { 8, 9, 10 };
+
 static void jcfg_load(void)
 {
    FILE *f = fopen("joystick.cfg", "r");
@@ -405,6 +441,53 @@ static void jcfg_load(void)
       if (!clash) jbtn[J_SEXIT] = jbtn[J_COIN];
    }
 }
+
+/* 0.4.2: pads are told apart by their GUID.  joypads/<guid>.seen says the Gamepad found offer was dealt with for that
+   pad, joypads/<guid>.cfg keeps its button setup; joystick.cfg (what the emulator reads) is the copy for the pad in use. */
+static char active_guid[40];     /* the pad whose setup joystick.cfg holds */
+static int joy_pending, joy_target;   /* a pad was plugged in: look at pad number joy_target at the next menu turn */
+static void pad_guid(SDL_Joystick *j, char *out, size_t n) { SDL_JoystickGetGUIDString(SDL_JoystickGetGUID(j), out, (int)n); }
+static void pad_path(const char *guid, const char *ext, char *out, size_t n) { snprintf(out, n, "joypads/%.36s.%s", guid, ext); }
+static int pad_known(const char *guid) { char p[100]; pad_path(guid, "seen", p, sizeof p); return exists(p); }
+static void pad_mark_seen(const char *guid)
+{
+   char p[100];
+   FILE *f;
+   mkdir("joypads", 0755);
+   pad_path(guid, "seen", p, sizeof p);
+   if ((f = fopen(p, "w")) != NULL) { fputs("pi-VAntAGE has offered default or custom buttons for this pad.\n", f); fclose(f); }
+}
+static int copy_file(const char *from, const char *to)
+{
+   FILE *a = fopen(from, "rb"), *b;
+   char tmp[160], buf[1024];
+   size_t n;
+   int ok = 1;
+   if (!a) return 0;
+   snprintf(tmp, sizeof tmp, "%s.tmp", to);
+   if (!(b = fopen(tmp, "wb"))) { fclose(a); return 0; }
+   while ((n = fread(buf, 1, sizeof buf, a)) > 0) if (fwrite(buf, 1, n, b) != n) ok = 0;
+   fclose(a);
+   if (fclose(b) != 0) ok = 0;
+   if (!ok || rename(tmp, to) != 0) { unlink(tmp); return 0; }
+   return 1;
+}
+static void pad_store(const char *guid)      /* joystick.cfg was saved: keep it for this pad */
+{
+   char p[100];
+   if (!guid[0]) return;
+   pad_mark_seen(guid);
+   pad_path(guid, "cfg", p, sizeof p);
+   copy_file("joystick.cfg", p);
+}
+static void pad_apply(const char *guid)      /* make joystick.cfg this pad's setup (none = the default buttons) */
+{
+   char p[100];
+   pad_path(guid, "cfg", p, sizeof p);
+   if (!(exists(p) && copy_file(p, "joystick.cfg"))) unlink("joystick.cfg");
+   snprintf(active_guid, sizeof active_guid, "%s", guid);
+   jcfg_load();
+}
 static int jcfg_save(void)
 {
    FILE *f = fopen("joystick.cfg.tmp", "w");
@@ -420,18 +503,20 @@ static int jcfg_save(void)
    fprintf(f, "# lock_<function>=1 turns that SHIFT function off (System > SHIFT functions)\n");
    for (i = J_SEXIT; i < J_N; i++) fprintf(f, "lock_%s=%d\n", jname[i] + 6, jlock[i]);
    if (fclose(f) != 0) { unlink("joystick.cfg.tmp"); return 0; }
-   return rename("joystick.cfg.tmp", "joystick.cfg") == 0;
+   if (rename("joystick.cfg.tmp", "joystick.cfg") != 0) return 0;
+   pad_store(active_guid);
+   return 1;
 }
 
 /* r25: with SHIFT held, a pad button as a menu action: -1 when it has no
    shifted function (then it does its usual one) */
 /* r27: the SHIFT button; without joystick.cfg, the old layout's START (9) */
-static int hot_btn(void) { return jcfg ? jbtn[J_HOT] : 9; }
+static int hot_btn(void) { return jcfg ? jbtn[J_HOT] : defroles.start; }
 
 static int jshift_action(int b)
 {
    int k;
-   if (!jcfg) return b == 8 ? A_MENU : -1;      /* r27: no setup yet: START + COIN (9 + 8) = System menu */
+   if (!jcfg) return b == defroles.back ? A_MENU : -1;   /* r27: no setup yet: START + SELECT = System menu */
    if (jbtn[J_HOT] < 0 || b == jbtn[J_HOT]) return -1;
    for (k = J_SEXIT; k < J_N; k++) {
       if (jlock[k] || jbtn[k] < 0 || b != jbtn[k]) continue;
@@ -445,15 +530,15 @@ static int jshift_action(int b)
 /* a pad button as a menu action */
 static int jbutton_action(int b)
 {
-   if (!jcfg)                       /* r15 layout */
-      switch (b) {
-      case 0: return A_OK;
-      case 1: return A_OPT;
-      case 6: case 8: return A_BACK;   /* select / back */
-      case 7: case 9: return A_TAB;    /* start */
-      case 10: return A_MENU;
-      default: return A_OK;
-      }
+   if (!jcfg) {                     /* 0.4.2: no setup yet. 0 selects, 1 is options, SELECT is back, START the next tab,
+                                       GUIDE the System menu; every other button does nothing (it used to select) */
+      if (b == defroles.back) return A_BACK;
+      if (b == defroles.start) return A_TAB;
+      if (b == defroles.guide) return A_MENU;
+      if (b == 0) return A_OK;
+      if (b == 1) return A_OPT;
+      return A_NONE;
+   }
    if (b == jbtn[J_B1]) return A_OK;
    if (b == jbtn[J_B2]) return A_OPT;
    if (b == jbtn[J_START]) return A_TAB;
@@ -525,6 +610,13 @@ static void joy_mark_live(SDL_JoystickID id, Uint32 when)
       if (SDL_JoystickInstanceID(joys[i]) == id && when + ticks_base - joyopened[i] > 750) joylive[i] = 1;   /* event times: SDL's clock */
 }
 
+/* 0.4.2: the pad that just sent a button event supplies the default SELECT / START / GUIDE */
+static void pad_roles_of(SDL_JoystickID id)
+{
+   int i;
+   for (i = 0; i < njoys; i++) if (SDL_JoystickInstanceID(joys[i]) == id) padroles(joys[i], &defroles);
+}
+
 static void joylive_button(SDL_JoystickID id)
 {
    int i;
@@ -570,8 +662,10 @@ static int hk_down, hk_used;    /* r25: SHIFT held, and whether a combo was used
    The screen is read from the menu's canvas, which keeps the last frame. */
 #define COIN_WAIT 600
 static int cap_pending, cap_undo, up_moves;
+static int chord_test;          /* test hook: 'C' in the key script */
+static int web_hot;             /* 0.4.2: Shift+W - the hidden GPIO setup page on the network (read by the GPIO screen) */
 static Uint32 coin_wait;        /* when a lone Coin was pressed, 0 = none */
-static int coin_button(int b) { return jcfg ? b == jbtn[J_COIN] : (b == 6 || b == 8); }
+static int coin_button(int b) { return jcfg ? b == jbtn[J_COIN] : b == defroles.back; }
 static void say(int err, const char *fmt, ...);
 static void capture_now(void)
 {
@@ -591,6 +685,28 @@ static void capture_now(void)
    free(px);
 }
 
+/* 0.4.6.9: a key still held down when the screen opens (the Enter that started the menu from the command line,
+   the Esc that left a game) makes the system send "key repeat" events; the menu never saw the key go down, so it
+   took the first one for a fresh press: Enter started the selected game, Esc opened the System menu.  For one
+   second after the screen opens, keyboard presses are ignored (and logged); the pad is not affected. */
+static int kbd_guard_pending;
+static Uint32 kbd_guard_until;
+static int kbd_guard_logged;
+
+/* 0.4.6.11: the same for the pad (a button down event in the first 0.8 s after the screen opens is ignored), and a trace:
+   for 5 s after the screen opens every key / pad button event is written to the menu log, and whatever opens the
+   System menu is named there, so a surprise jump to it can be traced to the button that caused it. */
+static Uint32 pad_guard_until, trace_until, screen_open_tick;
+static char last_in[140] = "(nothing yet)";
+static void in_note(const char *fmt, ...)
+{
+   va_list ap;
+   va_start(ap, fmt);
+   vsnprintf(last_in, sizeof last_in, fmt, ap);
+   va_end(ap);
+   if (SDL_GetTicks() < trace_until) mlog("input: %s", last_in);
+}
+
 static int wait_action(void)
 {
    static Uint32 held_since, last_rep;
@@ -607,13 +723,15 @@ static int wait_action(void)
          if (!c) { set_exit_why(0, "test key script finished"); running = 0; return A_MENU; }
          ks++; if (*ks == ',') ks++;
          if (c == 'Z') { SDL_Delay(250); return A_NONE; }   /* wait */
+         if (c == 'C') { chord_test = 1; return A_OK; }      /* B1 with Up held */
+         if (c == 'W') { web_hot = 1; return A_REDRAW; }    /* Shift+W */
          m = strchr(map, c);
          return m ? (int)(m - map) : A_NONE;
       }
    }
    {  /* test hook: VANTAGE_FE_JOYEV="d9,d0,u0,u9" - pad button down/up events, 200 ms apart */
       static const char *je; static int init; static Uint32 next;
-      if (!init) { je = getenv("VANTAGE_FE_JOYEV"); init = 1; next = SDL_GetTicks() + 1500; }
+      if (!init) { je = getenv("VANTAGE_FE_JOYEV"); init = 1; next = SDL_GetTicks() + (getenv("VANTAGE_FE_JOYEV_AT") ? atoi(getenv("VANTAGE_FE_JOYEV_AT")) : 1500); }
       if (je && *je && SDL_GetTicks() >= next) {
          SDL_Event u; memset(&u, 0, sizeof u);
          u.type = *je == 'u' ? SDL_JOYBUTTONUP : SDL_JOYBUTTONDOWN;
@@ -624,6 +742,23 @@ static int wait_action(void)
          next = SDL_GetTicks() + 200;
       }
    }
+   if (kbd_guard_pending) {
+      Uint32 now_ = SDL_GetTicks();
+      kbd_guard_pending = 0; kbd_guard_until = now_ + 1000; kbd_guard_logged = 0;
+      pad_guard_until = now_ + 800; trace_until = now_ + 5000; screen_open_tick = now_;
+   }
+   {  /* test hook: VANTAGE_FE_KEYEV="300,2500" - Return key presses at these milliseconds after the first poll */
+      static const char *ke; static int init; static Uint32 t0;
+      if (!init) { ke = getenv("VANTAGE_FE_KEYEV"); init = 1; t0 = SDL_GetTicks(); }
+      if (ke && *ke && SDL_GetTicks() - t0 >= (Uint32)atoi(ke)) {
+         SDL_Event u; memset(&u, 0, sizeof u);
+         u.type = SDL_KEYDOWN; u.key.state = SDL_PRESSED; u.key.keysym.sym = SDLK_RETURN; u.key.keysym.scancode = SDL_SCANCODE_RETURN;
+         u.key.timestamp = SDL_GetTicks();
+         SDL_PushEvent(&u);
+         while (*ke && *ke != ',') ke++;
+         if (*ke == ',') ke++;
+      }
+   }
    for (;;) {
       if (cap_undo > 0) { cap_undo--; return A_DOWN; }   /* 0.3: back to where Up was pressed */
       if (cap_pending) { capture_now(); return A_REDRAW; }   /* the screen as drawn, then show the note */
@@ -631,6 +766,11 @@ static int wait_action(void)
          switch (e.type) {
          case SDL_QUIT: set_exit_why(1, "SDL asked the menu to quit (SDL_QUIT event)"); running = 0; return A_MENU;
          case SDL_KEYDOWN:
+            if (!e.key.repeat) in_note("key %s DOWN, %ld ms after the screen opened", SDL_GetKeyName(e.key.keysym.sym), (long)(SDL_GetTicks() - screen_open_tick));
+            if (SDL_GetTicks() < kbd_guard_until) {   /* 0.4.6.9: see kbd_guard_pending */
+               if (!kbd_guard_logged++) mlog("key %s ignored: it arrived within a second of the screen opening (still held from before?)", SDL_GetKeyName(e.key.keysym.sym));
+               break;
+            }
             if (text_mode) {               /* r33: typing a game's name */
                SDL_Keycode k = e.key.keysym.sym;
                char c;
@@ -640,6 +780,7 @@ static int wait_action(void)
                if (k != SDLK_UP && k != SDLK_DOWN && k != SDLK_LEFT && k != SDLK_RIGHT &&
                    (c = key_char(k, e.key.keysym.mod)) != 0) { held = A_NONE; text_char = c; return A_CHAR; }
             }
+            if (e.key.keysym.sym == SDLK_w && (e.key.keysym.mod & KMOD_SHIFT) && !e.key.repeat) { web_hot = 1; return A_REDRAW; }
             if (!e.key.repeat) { int a = key_action(e.key.keysym.sym); if (a) { held = (a <= A_RIGHT) ? a : A_NONE; held_since = last_rep = SDL_GetTicks(); return a; } }
             break;
          case SDL_KEYUP: held = joyheld; break;
@@ -665,6 +806,12 @@ static int wait_action(void)
             break;
          case SDL_JOYBUTTONDOWN:
             joylive_button(e.jbutton.which);
+            pad_roles_of(e.jbutton.which);
+            in_note("pad button %d DOWN, %ld ms after the screen opened", e.jbutton.button, (long)(SDL_GetTicks() - screen_open_tick));
+            if (SDL_GetTicks() < pad_guard_until) {            /* 0.4.6.11: see pad_guard_until */
+               mlog("pad button %d ignored: it came within a second of the screen opening (still held from the game?)", e.jbutton.button);
+               break;
+            }
             if (coin_button(e.jbutton.button) && !text_mode && !hk_down) {   /* 0.3: Up + Coin = screen capture */
                if (joy_direction() == A_UP) {
                   cap_undo = up_moves;
@@ -679,6 +826,10 @@ static int wait_action(void)
             }
             if (hot_btn() >= 0 && e.jbutton.button == hot_btn()) {   /* r25: SHIFT */
                hk_down = 1; hk_used = 0;
+               if (coin_wait) {            /* 0.4.2: COIN / SELECT went down first: the pair still counts, in either order */
+                  int sa = jshift_action(jcfg ? jbtn[J_COIN] : defroles.back);
+                  if (sa >= 0) { coin_wait = 0; hk_used = 1; if (sa != A_NONE) return sa; }
+               }
                break;
             }
             if (hk_down && !getenv("VANTAGE_FE_JOYEV")) {   /* r26: only if SHIFT really is still held */
@@ -697,6 +848,8 @@ static int wait_action(void)
             }
             break;
          case SDL_JOYBUTTONUP:
+            pad_roles_of(e.jbutton.which);
+            in_note("pad button %d UP, %ld ms after the screen opened", e.jbutton.button, (long)(SDL_GetTicks() - screen_open_tick));
             if (coin_wait && coin_button(e.jbutton.button)) {   /* 0.3: a lone Coin tap - its usual job now */
                int a = jbutton_action(e.jbutton.button);
                coin_wait = 0;
@@ -713,7 +866,7 @@ static int wait_action(void)
             SDL_Joystick *j = SDL_JoystickOpen(e.jdevice.which);
             int i, dup = 0;
             for (i = 0; i < njoys; i++) if (joys[i] == j) dup = 1;
-            if (j && !dup && njoys < 4) { joys[njoys] = j; joylive[njoys] = 0; joyopened[njoys] = SDL_GetTicks(); njoys++; }
+            if (j && !dup && njoys < 4) { joys[njoys] = j; joylive[njoys] = 0; joyopened[njoys] = SDL_GetTicks(); padroles(j, &defroles); joy_target = njoys; joy_pending = 1; njoys++; }
             else if (j && dup) SDL_JoystickClose(j);  /* drop the extra reference */
             break;
          }
@@ -730,7 +883,7 @@ static int wait_action(void)
                return A_REDRAW;
             }
             if (SDL_GetTicks() - coin_wait >= COIN_WAIT) {   /* no Up: Coin does its usual job */
-               int a = jbutton_action(jcfg ? jbtn[J_COIN] : 8);
+               int a = jbutton_action(jcfg ? jbtn[J_COIN] : defroles.back);
                coin_wait = 0;
                if (a != A_NONE) return a;
             }
@@ -1580,7 +1733,7 @@ static void gen_queue_all(void)
         2. Arcade Database (adb.arcadeitalia.net, by motoschifo): the
            game's own MAME name, then its parent's.
         One request at a time, with curl.  Every request is logged in
-        snaps/download.log so problems can be traced. ---- */
+        logs/download.log so problems can be traced. ---- */
 #define LT_BASE "https://raw.githubusercontent.com/libretro-thumbnails/MAME/master/"
 #define ADB_QUERY "https://adb.arcadeitalia.net/service_scraper.php?ajax=query_mame&game_name="
 #define ADB_CREDIT "Screenshots: libretro-thumbnails - Arcade Database by motoschifo (adb.arcadeitalia.net)"
@@ -1665,7 +1818,7 @@ static void url_enc(char *out, size_t n, const char *in)
    size, final address) and its exit code, added when it finishes */
 static void dl_log(const char *fmt, ...)
 {
-   FILE *f = fopen("snaps/download.log", "a");
+   FILE *f = fopen("logs/download.log", "a");
    va_list ap;
    if (!f) return;
    va_start(ap, fmt);
@@ -1679,12 +1832,12 @@ static pid_t dl_curl(const char *url, const char *out)
    pid_t pid;
    {  /* keep the log from growing without end */
       struct stat st;
-      if (stat("snaps/download.log", &st) == 0 && st.st_size > 200000) rename("snaps/download.log", "snaps/download.old.log");
+      if (stat("logs/download.log", &st) == 0 && st.st_size > 200000) rename("logs/download.log", "logs/download.old.log");
    }
    dl_log("%s %s ", games[dl_game].name, dl_srcname);
    pid = fork();
    if (pid == 0) {
-      FILE *n = freopen("snaps/download.log", "a", stdout);
+      FILE *n = freopen("logs/download.log", "a", stdout);
       if (!n) n = freopen("/dev/null", "w", stdout);
       n = freopen("/dev/null", "w", stderr); (void)n;
       usleep(250000);           /* a short pause between requests: be polite (GitHub answers 429 to bursts) */
@@ -1827,7 +1980,7 @@ static int dl_poll_inner(void)
       }
       if (ec == 6 || ec == 7 || ec == 28 || ec == 35 || ec == 60) {   /* no network, timeout, TLS */
          if (dl_try < 2) { dl_try = 2; dl_start_try(); if (dl_stage) return 0; }   /* GitHub unreachable: try the other site */
-         say(1, "No connection for screenshot downloads (curl error %d) - see snaps/download.log", ec);
+         say(1, "No connection for screenshot downloads (curl error %d) - see logs/download.log", ec);
          dl_offline = 1; dl_qn = 0; dl_game = -1; dl_stage = 0;
          return 0;
       }
@@ -1997,6 +2150,67 @@ static void build_decor(void)
    SDL_SetTextureBlendMode(bar_tex, SDL_BLENDMODE_BLEND);
 }
 
+/* ---- 0.4.6.8: menu sounds.  The audio device is opened with the screen and closed with it (video_close), so it is never
+        held while a game runs.  Everything is silent, and logged once, if no device can be opened. ---- */
+static SDL_AudioDeviceID aud_dev;
+static short *snd_click_buf, *snd_pew_buf;
+static int snd_click_n, snd_pew_n, aud_failed;
+static Uint32 snd_last;
+
+static void audio_open(void)
+{
+   SDL_AudioSpec want, have;
+   if (!set_menusound || aud_dev || getenv("VANTAGE_FE_SHOT")) return;
+   if (!snd_click_buf) snd_click_buf = ms_click(&snd_click_n);
+   if (!snd_pew_buf) snd_pew_buf = ms_pew(&snd_pew_n);
+   if (!snd_click_buf || !snd_pew_buf) return;
+   if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) { if (!aud_failed++) mlog("menu sounds: no audio (%s)", SDL_GetError()); return; }
+   SDL_zero(want);
+   want.freq = MS_RATE; want.format = AUDIO_S16SYS; want.channels = 1; want.samples = 512;
+   aud_dev = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
+   if (!aud_dev) {
+      if (!aud_failed++) mlog("menu sounds: cannot open the audio device (%s)", SDL_GetError());
+      SDL_QuitSubSystem(SDL_INIT_AUDIO);
+      return;
+   }
+   SDL_PauseAudioDevice(aud_dev, 0);
+}
+
+static void audio_close(void)
+{
+   if (aud_dev) { SDL_CloseAudioDevice(aud_dev); aud_dev = 0; }
+   if (SDL_WasInit(SDL_INIT_AUDIO)) SDL_QuitSubSystem(SDL_INIT_AUDIO);
+}
+
+static void snd_play(const short *b, int n)
+{
+   static short tmp[48000];                         /* 0.4.8: scaled by the system volume (a copy, the originals stay as made) */
+   float g = sysvol_gain(set_sysvol);
+   int i;
+   if (n > (int)(sizeof tmp / sizeof tmp[0])) n = (int)(sizeof tmp / sizeof tmp[0]);
+   for (i = 0; i < n; i++) { float v = b[i] * g; tmp[i] = (short)(v > 32767.f ? 32767 : v < -32768.f ? -32768 : v); }
+   SDL_ClearQueuedAudio(aud_dev);
+   if (g > 0.0f) SDL_QueueAudio(aud_dev, tmp, (Uint32)n * sizeof *tmp);
+}
+
+static void snd_click(void)
+{
+   Uint32 now = SDL_GetTicks();
+   if (!aud_dev || !set_menusound || now - snd_last < 35) return;     /* a fast scroll gives a soft patter, not a buzz */
+   snd_last = now;
+   snd_play(snd_click_buf, snd_click_n);
+}
+
+/* the pew, then a wait for it to finish before the screen (and so the audio device) is handed to the game */
+static void snd_pew(void)
+{
+   int waited = 0;
+   if (!aud_dev || !set_menusound) return;
+   snd_play(snd_pew_buf, snd_pew_n);
+   while (SDL_GetQueuedAudioSize(aud_dev) > 0 && waited < 400) { SDL_Delay(5); waited += 5; }
+   SDL_Delay(40);                                                      /* what the hardware still holds */
+}
+
 static int video_open_once(char *err, size_t n)
 {
 #if defined(__arm__) || defined(__aarch64__)
@@ -2007,8 +2221,10 @@ static int video_open_once(char *err, size_t n)
       snprintf(err, n, "SDL_Init: %s", SDL_GetError());
       return 0;
    }
-   win = SDL_CreateWindow("pi-VAntAGE " VT_RELEASE, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1280, 720,
-                          getenv("VANTAGE_FE_WINDOW") ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
+   { const char *fs = getenv("VANTAGE_FE_SIZE"); int fw = 1280, fh = 720;   /* test hook: WxH window */
+     if (fs && sscanf(fs, "%dx%d", &fw, &fh) != 2) { fw = 1280; fh = 720; }
+   win = SDL_CreateWindow("pi-VAntAGE " VT_RELEASE, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, fw, fh,
+                          getenv("VANTAGE_FE_WINDOW") ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP); }
    if (!win) { snprintf(err, n, "SDL_CreateWindow: %s", SDL_GetError()); SDL_Quit(); return 0; }
    ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC | SDL_RENDERER_TARGETTEXTURE);
    if (!ren) {
@@ -2017,6 +2233,8 @@ static int video_open_once(char *err, size_t n)
    }
    if (!ren) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_TARGETTEXTURE);
    if (!ren) { snprintf(err, n, "SDL_CreateRenderer: %s", SDL_GetError()); SDL_DestroyWindow(win); win = NULL; SDL_Quit(); return 0; }
+   kbd_guard_pending = 1;
+   audio_open();
    return 1;
 }
 
@@ -2072,6 +2290,7 @@ static int video_open(void)
 static void video_close(void)
 {
    int i;
+   audio_close();                      /* 0.4.6.8: the audio device is free for the game */
    for (i = 0; i < njoys; i++) SDL_JoystickClose(joys[i]);
    njoys = 0;
    txt_flush();
@@ -2186,7 +2405,7 @@ static void draw_cover(SDL_Texture *t, int tw, int th, int alpha)
    the game taking it (and back again) the Linux text console shows through,
    with boot messages, a blinking cursor and the emulator's own output.  With
    hidelaunch on, the console is cleared, its cursor hidden and typing not
-   echoed, and the emulator's messages go to vantage-last.log instead, so the
+   echoed, and the emulator's messages go to logs/vantage-last.log instead, so the
    screen stays black.  Everything is put back when the menu exits. */
 static int con_fd = -1, con_hidden, con_saved_ok;
 static struct termios con_saved;
@@ -2216,6 +2435,12 @@ static void con_hide(void)
    /* black on black, cursor off, screen and scrollback cleared */
    con_write("\033[0m\033[30;40m\033[?25l\033[2J\033[3J\033[H");
    con_hidden = 1;
+}
+
+/* 0.4.6.5: black the console again (anything printed to it since it was hidden is wiped) */
+static void con_rehide(void)
+{
+   if (con_hidden && con_fd >= 0) con_write("\033[0m\033[30;40m\033[?25l\033[2J\033[3J\033[H");
 }
 
 static void con_show(void)
@@ -2250,7 +2475,7 @@ static void con_crash(int sig)                 /* put the console back, then die
    }
    con_show();
    {
-      static const char m[] = "vantage-menu: crashed - details in vantage-menu.log\n";
+      static const char m[] = "vantage-menu: crashed - details in logs/vantage-menu.log\n";
       if (write(2, m, sizeof m - 1) < 0) {}
    }
    signal(sig, SIG_DFL);
@@ -2265,9 +2490,108 @@ static void exit_report(void)
    if (exit_bad) {
       char cwd[300];
       if (!getcwd(cwd, sizeof cwd)) snprintf(cwd, sizeof cwd, ".");
-      fprintf(stderr, "vantage-menu: stopped - %s\n(details in %s/vantage-menu.log)\n", exit_why, cwd);
+      fprintf(stderr, "vantage-menu: stopped - %s\n(details in %s/logs/vantage-menu.log)\n", exit_why, cwd);
    }
    if (mlog_f) { fclose(mlog_f); mlog_f = NULL; }
+}
+
+/* 0.4.6.7: diagnostics saved in logs/ by themselves, so nobody has to run systemctl or journalctl by hand.
+     system-info.txt  the Pi, OS, kernel, boot line, config.txt, the service file, throttling, Wi-Fi, USB and pads (at each menu start;
+                      the previous one is kept as system-info.txt.old)
+     journal.txt      the last 300 journal lines of the vantage-menu service (menu start, and after every game)
+     kernel.txt       the last 150 kernel messages (USB, pad, Wi-Fi and under-voltage events show here)
+     journal-prevboot.txt   the same journal from the boot before this one (menu start)
+   The commands run in a background shell at low priority, so the menu isn't held up; each file is written whole or not at all.
+   Nothing secret goes in: no Wi-Fi name or password, no remote access PIN. */
+#define DIAG_JOURNAL \
+   "if command -v journalctl >/dev/null 2>&1; then\n" \
+   " { echo \"# journalctl -u vantage-menu -b (last 300 lines), written $(date '+%F %T')\"; nice -n 19 timeout 15 journalctl -u vantage-menu -b --no-pager -n 300 2>&1; } > logs/journal.txt.tmp; mv logs/journal.txt.tmp logs/journal.txt\n" \
+   " { echo \"# journalctl -k -b (last 150 kernel lines), written $(date '+%F %T')\"; nice -n 19 timeout 15 journalctl -k -b --no-pager -n 150 2>&1; } > logs/kernel.txt.tmp; mv logs/kernel.txt.tmp logs/kernel.txt\n" \
+   "else echo 'journalctl is not installed' > logs/journal.txt; fi\n"
+
+#define DIAG_INFO \
+   "[ -f logs/system-info.txt ] && mv logs/system-info.txt logs/system-info.txt.old\n" \
+   "{\n" \
+   "echo \"pi-VAntAGE $VT_REL, written $(date '+%F %T')\"\n" \
+   "echo; echo '## Pi model'; cat /proc/device-tree/model 2>/dev/null | tr -d '\\000'; echo\n" \
+   "echo; echo '## OS'; grep -E '^(PRETTY_NAME|VERSION)=' /etc/os-release 2>/dev/null\n" \
+   "echo; echo '## Kernel'; uname -a\n" \
+   "echo; echo '## Boot line (cmdline.txt)'; cat /proc/cmdline\n" \
+   "echo; echo '## Uptime, load, memory'; uptime; grep -E 'MemTotal|MemAvailable|SwapTotal' /proc/meminfo\n" \
+   "echo; echo '## Disk'; df -h / /opt/vantage 2>&1\n" \
+   "echo; echo '## Temperature and power'\n" \
+   "[ -r /sys/class/thermal/thermal_zone0/temp ] && echo \"CPU temp: $(( $(cat /sys/class/thermal/thermal_zone0/temp) / 1000 )) C\"\n" \
+   "if command -v vcgencmd >/dev/null 2>&1; then vcgencmd get_throttled; vcgencmd measure_clock arm; vcgencmd get_mem arm; vcgencmd get_mem gpu; fi\n" \
+   "echo; echo '## config.txt (without comments)'\n" \
+   "for f in /boot/firmware/config.txt /boot/config.txt; do [ -r $f ] && { echo \"[$f]\"; grep -v -E '^[[:space:]]*(#|$)' $f; break; }; done\n" \
+   "echo; echo '## systemctl cat vantage-menu'; systemctl cat vantage-menu 2>&1\n" \
+   "echo; echo '## getty@tty1'; echo \"enabled: $(systemctl is-enabled getty@tty1 2>&1)  active: $(systemctl is-active getty@tty1 2>&1)\"\n" \
+   "echo; echo '## Service state'; systemctl is-active vantage-menu 2>&1; systemctl show vantage-menu -p NRestarts,ActiveEnterTimestamp 2>&1\n" \
+   "echo; echo '## Wi-Fi (rfkill and links, no network name)'\n" \
+   "for d in /sys/class/rfkill/rfkill*; do [ -r $d/type ] && echo \"$(cat $d/type): soft=$(cat $d/soft) hard=$(cat $d/hard)\"; done\n" \
+   "for d in /sys/class/net/*; do echo \"$(basename $d): $(cat $d/operstate 2>/dev/null)\"; done\n" \
+   "echo; echo '## USB'; lsusb 2>/dev/null\n" \
+   "echo; echo '## Input devices'; grep -E '^(N: Name|H: Handlers)' /proc/bus/input/devices 2>/dev/null\n" \
+   "echo; echo '## Display'; for d in /sys/class/drm/card*-*; do [ -r $d/status ] && echo \"$(basename $d): $(cat $d/status) $(head -1 $d/modes 2>/dev/null)\"; done\n" \
+   "echo; echo '## Running as'; id\n" \
+   "echo; echo '## vantage.cfg'; cat vantage.cfg 2>/dev/null\n" \
+   "echo; echo '## menu settings'; cat \"$VT_FECFG\" 2>/dev/null\n" \
+   "echo; echo '## logs folder'; ls -l logs 2>&1\n" \
+   "} > logs/system-info.txt.tmp 2>&1; mv logs/system-info.txt.tmp logs/system-info.txt\n" \
+   "if command -v journalctl >/dev/null 2>&1; then\n" \
+   " { echo \"# journalctl -u vantage-menu, previous boot (last 150 lines), written $(date '+%F %T')\"; nice -n 19 timeout 15 journalctl -u vantage-menu -b -1 --no-pager -n 150 2>&1; } > logs/journal-prevboot.txt.tmp; mv logs/journal-prevboot.txt.tmp logs/journal-prevboot.txt\n" \
+   "fi\n"
+
+static void diag_run(const char *what)
+{
+   FILE *p;
+   signal(SIGPIPE, SIG_IGN);
+   p = popen("sh -s", "w");
+   if (!p) { mlog("diagnostics: cannot start a shell (%s)", strerror(errno)); return; }
+   fputs("{\n", p);
+   fputs(what, p);
+   fputs("} >/dev/null 2>&1 &\n", p);     /* background: the shell returns at once */
+   pclose(p);
+}
+
+static void diag_start(void)
+{
+   setenv("VT_REL", VT_RELEASE, 1);
+   setenv("VT_FECFG", fe_cfg, 1);
+   diag_run(DIAG_INFO DIAG_JOURNAL);
+}
+
+static void diag_after_game(void)
+{
+   diag_run(DIAG_JOURNAL);
+}
+
+/* the CPU temperature and the Pi's throttling flags (under-voltage and so on), for the menu log */
+static void health_text(char *out, size_t n)
+{
+   long mt = -1;
+   unsigned long th = 0;
+   int have = 0;
+   FILE *f = fopen("/sys/class/thermal/thermal_zone0/temp", "r");
+   if (f) { if (fscanf(f, "%ld", &mt) != 1) mt = -1; fclose(f); }
+   f = fopen("/sys/devices/platform/soc/soc:firmware/get_throttled", "r");
+   if (f) { if (fscanf(f, "%lx", &th) == 1) have = 1; fclose(f); }
+   if (!have) {
+      f = popen("vcgencmd get_throttled 2>/dev/null", "r");
+      if (f) { char b[80] = ""; if (fgets(b, sizeof b, f) && strstr(b, "0x")) { th = strtoul(strstr(b, "0x"), NULL, 16); have = 1; } pclose(f); }
+   }
+   snprintf(out, n, "CPU %.1f C", mt >= 0 ? mt / 1000.0 : -1.0);
+   if (mt < 0) snprintf(out, n, "CPU temp unknown");
+   if (have) {
+      size_t l = strlen(out);
+      snprintf(out + l, n - l, ", throttle flags 0x%lx%s%s%s%s%s%s", th,
+               th & 0x1 ? " UNDER-VOLTAGE NOW" : "", th & 0x2 ? " arm freq capped" : "", th & 0x4 ? " THROTTLED" : "",
+               th & 0x8 ? " soft temp limit" : "", th & 0x10000 ? " (under-voltage has occurred since boot)" : "",
+               th & 0x40000 ? " (throttling has occurred since boot)" : "");
+   } else {
+      size_t l = strlen(out);
+      snprintf(out + l, n - l, ", throttle flags unavailable");
+   }
 }
 
 /* in the child: send the emulator's messages to vantage-last.log when they
@@ -2275,12 +2599,16 @@ static void exit_report(void)
 static void quiet_child(void)
 {
    int fd;
-   if (!set_hidelaunch || (!isatty(1) && !isatty(2))) return;
-   fd = open("vantage-last.log", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+   /* 0.4.6.7: the game's messages always go to logs/vantage-last.log (the one before is kept as .old), so they are
+      on hand whether the menu runs from a shell or as the autostart service; the exception is Hide launch screen
+      off from a terminal, where they stay on the screen */
+   if (!set_hidelaunch && (isatty(1) || isatty(2))) return;
+   rename("logs/vantage-last.log", "logs/vantage-last.log.old");
+   fd = open("logs/vantage-last.log", O_WRONLY | O_CREAT | O_TRUNC, 0644);
    if (fd < 0) fd = open("/dev/null", O_WRONLY);
    if (fd < 0) return;
-   if (isatty(1)) dup2(fd, 1);
-   if (isatty(2)) dup2(fd, 2);
+   dup2(fd, 1);
+   dup2(fd, 2);
    if (fd > 2) close(fd);
 }
 
@@ -2325,7 +2653,7 @@ static void launch_report(void)
    else return;
    if (code == 0) return;
    {
-      FILE *f = fopen("vantage-last.log", "r");
+      FILE *f = fopen("logs/vantage-last.log", "r");
       if (f && set_hidelaunch && (isatty(1) || isatty(2))) {
          while (fgets(line, sizeof line, f)) {
             line[strcspn(line, "\r\n")] = 0;
@@ -2335,14 +2663,78 @@ static void launch_report(void)
       if (f) fclose(f);
    }
    if (code == 127)
-      say(1, "The game couldn't start: the emulator didn't load%s%s", why[0] ? " - " : " (see vantage-last.log or journalctl -u vantage-menu)", why);
+      say(1, "The game couldn't start: the emulator didn't load%s%s", why[0] ? " - " : " (see logs/vantage-last.log or journalctl -u vantage-menu)", why);
    else if (why[0])
       say(1, "The game ended with an error (code %d): %s", code, why);
    else
-      say(1, "The game ended with an error (code %d) - details in vantage-last.log or journalctl -u vantage-menu", code);
+      say(1, "The game ended with an error (code %d) - details in logs/vantage-last.log or journalctl -u vantage-menu", code);
 }
 
 static time_t game_t0;
+
+/* ---- 0.4.2: GPIO keymap profiles.  A profile is a file in gpio-profiles/ holding the pins, the shift switch and the shifted keys
+        (the same lines as in gpio.cfg).  gpio-games.cfg says which game uses which profile ("pacman=Fighters").  When such a
+        game is launched, the menu writes the profile's name into gpio-override; vantage-gpio notices, uses that profile, and
+        goes back to gpio.cfg when the file is removed after the game. ---- */
+static int gpio_enabled(void);
+static void gpio_load_file(const char *path, int *pin);
+static void gpio_write_mapping(FILE *o, const int *pin);
+static int prof_name_ok(const char *n)
+{
+   const char *p;
+   if (!*n || strlen(n) > 24) return 0;
+   for (p = n; *p; p++) if (!((*p >= 'A' && *p <= 'Z') || (*p >= 'a' && *p <= 'z') || (*p >= '0' && *p <= '9') || *p == '_' || *p == '-' || *p == ' ')) return 0;
+   return 1;
+}
+static int gg_get(const char *rom, char *prof, size_t n)       /* the profile set for a game, or "" */
+{
+   FILE *f = fopen("gpio-games.cfg", "r");
+   char line[120];
+   prof[0] = 0;
+   if (!f) return 0;
+   while (fgets(line, sizeof line, f)) {
+      char *eq = strchr(line, '=');
+      if (!eq) continue;
+      line[strcspn(line, "\r\n")] = 0;
+      *eq = 0;
+      if (!strcmp(line, rom) && prof_name_ok(eq + 1)) { snprintf(prof, n, "%s", eq + 1); break; }
+   }
+   fclose(f);
+   return prof[0] != 0;
+}
+static int gg_set(const char *rom, const char *prof)          /* prof "" or NULL: back to the default keymap */
+{
+   FILE *f = fopen("gpio-games.cfg", "r"), *o;
+   char line[120], keep[120][64];
+   int nk = 0, i;
+   if (f) {
+      while (fgets(line, sizeof line, f) && nk < 120) {
+         char *eq = strchr(line, '=');
+         if (!eq || line[0] == '#') continue;
+         line[strcspn(line, "\r\n")] = 0;
+         if (!strncmp(line, rom, (size_t)(eq - line)) && (size_t)(eq - line) == strlen(rom)) continue;
+         snprintf(keep[nk++], 64, "%s", line);
+      }
+      fclose(f);
+   }
+   if (!(o = fopen("gpio-games.cfg.tmp", "w"))) return 0;
+   fputs("# which GPIO keymap profile (gpio-profiles/NAME.cfg) each game uses: rom=Name\n", o);
+   for (i = 0; i < nk; i++) fprintf(o, "%s\n", keep[i]);
+   if (prof && *prof) fprintf(o, "%s=%s\n", rom, prof);
+   if (fclose(o) != 0) return 0;
+   return rename("gpio-games.cfg.tmp", "gpio-games.cfg") == 0;
+}
+static void gpio_clear_override(void) { unlink("gpio-override"); }
+static void gpio_apply_game_profile(const char *rom)
+{
+   char prof[64], path[120];
+   FILE *f;
+   gpio_clear_override();
+   if (!gg_get(rom, prof, sizeof prof) || !gpio_enabled()) return;
+   snprintf(path, sizeof path, "gpio-profiles/%s.cfg", prof);
+   if (access(path, R_OK) != 0) { mlog("GPIO profile %s for %s is missing: using the default keymap", prof, rom); return; }
+   if ((f = fopen("gpio-override", "w")) != NULL) { fprintf(f, "%s\n", prof); fclose(f); mlog("GPIO profile for %s: %s", rom, prof); SDL_Delay(500); }
+}
 
 static void launch(GAME *g)
 {
@@ -2387,13 +2779,18 @@ static void launch(GAME *g)
       for (k = 0; k < n; k++) snprintf(cmd + strlen(cmd), sizeof cmd - strlen(cmd), "%s%s", k ? " " : "", argv[k]);
       mlog("launch %s (%s): %s", g->name, g->desc, cmd);
    }
+   gpio_apply_game_profile(g->name);    /* 0.4.2: this game's GPIO keymap, if it has one */
+   {  char hb[200]; health_text(hb, sizeof hb); mlog("health before %s: %s", g->name, hb); }
    con_hide();                          /* r22: keep the console blank meanwhile */
+   con_rehide();                        /* 0.4.6.5: and blank again, in case anything was printed since */
+   snd_pew();                           /* 0.4.6.8: a faint pew, then the game */
    video_close();                       /* hand the screen to the emulator */
    game_t0 = time(NULL);
    pid = fork();
    if (pid == 0) {
       quiet_child();
       setenv("VANTAGE_SWAP12", o && o->swap12 ? "1" : "0", 1);
+      { char sb[8]; snprintf(sb, sizeof sb, "%d", set_sysvol); setenv("VANTAGE_SYSVOL", sb, 1); }   /* 0.4.8 */
       execv("./vantage", argv);
       perror("vantage-menu: cannot start ./vantage");
       _exit(127);
@@ -2406,8 +2803,11 @@ static void launch(GAME *g)
                                 WTERMSIG(st), strsignal(WTERMSIG(st)), WCOREDUMP(st) ? ", core dumped" : "");
       else mlog("game %s ended after %ld s: exit code %d", g->name, (long)(time(NULL) - game_t0), WEXITSTATUS(st));
    } else mlog("launch %s: fork failed: %s", g->name, strerror(errno));
+   gpio_clear_override();               /* 0.4.2: back to the default GPIO keymap */
    if (quit_sig) mlog("signal %d (%s) arrived during the game", (int)quit_sig, strsignal(quit_sig));
    if (con_hidden && con_saved_ok) tcflush(con_fd, TCIFLUSH);   /* drop keys typed during the game */
+   {  char hb[200]; health_text(hb, sizeof hb); mlog("health after %s: %s", g->name, hb); }
+   con_rehide();                        /* 0.4.6.5: nothing left over from the game shows between it and the menu */
    if (!video_open()) {
       char why[sizeof exit_why];
       snprintf(why, sizeof why, "%s", exit_why);
@@ -2415,6 +2815,7 @@ static void launch(GAME *g)
       set_exit_why(1, "couldn't get the screen back after %s - %s", g->name, why);
       exit(1);
    }
+   diag_after_game();                   /* 0.4.6.7: journal.txt and kernel.txt, refreshed after every game */
    hk_down = 0;                         /* r26: SHIFT's release may have happened during the game */
    launch_report();                     /* r26: say so if the game failed */
 }
@@ -2843,6 +3244,62 @@ static void draw_logo(int x, int y, int zh)
    text_draw(f, "pi-VAntAGE", x + (bw - tw) / 2, cy - text_h(f) / 2, 0xe9bd55, 255, 0, 1);
 }
 
+/* 0.4.6.4: a small Wi-Fi symbol beside the build line.  0 no Wi-Fi on this Pi (nothing drawn), 1 turned off,
+   2 on but not connected, 3 connected.  Read from /sys every few seconds. */
+static int wifi_state(void);
+static int wifi_icon_state(void)
+{
+   static int st = -1;
+   static Uint32 at;
+   Uint32 now = SDL_GetTicks();
+   if (st >= 0 && now - at < 3000) return st;
+   at = now;
+   {
+      const char *ov = getenv("VANTAGE_FE_WIFI");     /* test runs */
+      if (ov) return st = atoi(ov) & 3;
+   }
+   {
+      int w = wifi_state();
+      if (w < 0) st = 0;
+      else if (!w) st = 1;
+      else {
+         glob_t g;
+         size_t i;
+         st = 2;
+         if (glob("/sys/class/net/wl*/operstate", 0, NULL, &g) == 0) {
+            for (i = 0; i < g.gl_pathc; i++) {
+               char l[32] = "";
+               FILE *f = fopen(g.gl_pathv[i], "r");
+               if (!f) continue;
+               if (fgets(l, sizeof l, f) && !strncmp(l, "up", 2)) st = 3;
+               fclose(f);
+            }
+            globfree(&g);
+         }
+      }
+   }
+   return st;
+}
+
+static void draw_wifi(int x, int top, int s, int st)
+{
+   int px = x + s / 2, py = top + s * 9 / 10, a, r, t = s / 9 < 2 ? 2 : s / 9;
+   Uint32 col = st == 3 ? 0x5ddc7a : st == 2 ? 0xe0a030 : 0x6a7390;
+   int al = st == 3 ? 255 : st == 2 ? 190 : 150;
+   for (r = 1; r <= 3; r++) {
+      int rad = s * r * 28 / 100;
+      for (a = -45; a <= 45; a += 3) {
+         double th = a * 3.14159265 / 180.0;
+         fill(px + (int)(rad * sin(th)) - t / 2, py - (int)(rad * cos(th)) - t / 2, t, t, col, al);
+      }
+   }
+   fill(px - t, py - t, t * 2, t * 2, col, al);
+   if (st == 1) {                                  /* off: a slash across */
+      int k;
+      for (k = 0; k <= s; k++) fill(x + k - t / 2, top + s - k - t / 2, t, t, 0xe05555, 230);
+   }
+}
+
 static void draw_header(int tab)
 {
    int x = W / 25, y = H / 40, i, tx, ty;
@@ -2880,8 +3337,10 @@ static void draw_header(int tab)
       {
          const char *bi = use_ttf ? "Build " VT_RELEASE "  \xc2\xb7  Raspberry Pi" : "Build " VT_RELEASE " - Raspberry Pi";
          int ph = text_h(tf) + pad / 2, by = ty + ph + text_h(F_TINY) / 3;
+         int ws = wifi_icon_state(), iw = text_h(F_TINY) * 3 / 4, bw = text_w(F_TINY, bi);
          if (portrait()) text_draw(F_TINY, bi, W / 2, by, 0x7f8aac, 200, 1, 0);
          else text_draw(F_TINY, bi, W - W / 25, by, 0x7f8aac, 200, 2, 0);
+         if (ws) draw_wifi((portrait() ? W / 2 - bw / 2 : W - W / 25 - bw) - iw - text_h(F_TINY) / 3, by + (text_h(F_TINY) - iw) / 2, iw, ws);
       }
    }
    buf[0] = 0;
@@ -3016,13 +3475,22 @@ static void draw_main(int tab, int sel)
 static int cur_tab, cur_sel;
 
 static const char *menu_note;   /* small print under a menu */
+static int menu_note_red;       /* 0.4.2: that small print in red */
 static const char *const *menu_notes;  /* 0.2: small print for each item instead */
 static int menu_lr;             /* 0.2: Left/Right return the item too, with menu_dir -1 / +1 */
+static int menu_chord;          /* 0.4.2: set by the System menu: hold Up and press B1 returns -2 (manage the hidden items) */
+static const char *menu_hint;   /* 0.4.2: replaces the footer's key hint */
+static int menu_up_held(void)
+{
+   const Uint8 *k = SDL_GetKeyboardState(NULL);
+   if (chord_test) { chord_test = 0; return 1; }
+   return k[SDL_SCANCODE_UP] || k[SDL_SCANCODE_R] || joy_direction() == A_UP;
+}
 static int menu_dir;            /* 0.2: how the last item was chosen: 0 = B1, -1 Left, +1 Right */
 
 static int menu(const char *title, const char **items, int nitems, int sel)
 {
-   int dirty = 1;
+   int dirty = 1, menu_top = 0;
    for (;;) {
       int a, i;
       if (gen_poll()) dirty = 1;
@@ -3040,18 +3508,26 @@ static int menu(const char *title, const char **items, int nitems, int sel)
             for (k = 0; k < nitems; k++) { int tw = text_w(fi, items[k]) + text_w(fi, "  "); if (tw > need) need = tw; }
             if (menu_notes)                     /* 0.2: room for each item's note too */
                for (k = 0; k < nitems; k++) if (menu_notes[k]) { int tw = text_w(F_TINY, menu_notes[k]) * 9 / 10; if (tw > need) need = tw; }
+            { int tw = text_w(F_BIG, title); if (tw > need) need = tw; }   /* 0.4.2: room for a long title too */
+            if (menu_note) { int tw = text_w(F_TINY, menu_note); if (tw > need) need = tw; }
             need = need * 10 / 9 + W / 25 + W / 20;
             if (need > pw) pw = need < W * 94 / 100 ? need : W * 94 / 100;
          }
-         int ph = rowh * nitems + chrome, px = (W - pw) / 2, py = (H - ph) / 2;
+         int nvis = nitems;              /* 0.4.2: a menu that still can't fit scrolls with Up / Down */
+         if (rowh * nitems + chrome > H * 95 / 100) { nvis = (H * 95 / 100 - chrome) / rowh; if (nvis < 3) nvis = 3; if (nvis > nitems) nvis = nitems; }
+         if (sel < menu_top) menu_top = sel;
+         if (sel >= menu_top + nvis) menu_top = sel - nvis + 1;
+         if (menu_top > nitems - nvis) menu_top = nitems - nvis;
+         if (menu_top < 0) menu_top = 0;
+         int ph = rowh * nvis + chrome, px = (W - pw) / 2, py = (H - ph) / 2;
          begin_frame();
          draw_main(cur_tab, cur_sel);
          fill(0, 0, W, H, 0x000000, 150);
          panel(px, py, pw, ph, 0x0c1226, 235);
          frame_rect(px, py, pw, ph, 0x3a5bd8, 200, 2);
          text_draw(F_BIG, title, W / 2, py + text_h(F_BIG) / 3, 0xf6c445, 255, 1, 1);
-         for (i = 0; i < nitems; i++) {
-            int y = py + text_h(F_BIG) * 3 / 2 + i * rowh;
+         for (i = menu_top; i < menu_top + nvis; i++) {
+            int y = py + text_h(F_BIG) * 3 / 2 + (i - menu_top) * rowh;
             if (i == sel) {
                SDL_Rect r = { px + pw / 20, y, pw * 9 / 10, rowh };
                SDL_SetTextureColorMod(bar_tex, 0x3a, 0x5b, 0xd8);
@@ -3065,16 +3541,22 @@ static int menu(const char *title, const char **items, int nitems, int sel)
                text_draw(fi, fit, px + pw / 20 + W / 50, y + (rowh - text_h(fi)) / 2, i == sel ? 0xffffff : 0xb8c0d8, 255, 0, i == sel);
             }
          }
+         if (menu_top > 0) text_draw(F_SMALL, "^", px + pw - pw / 40, py + text_h(F_BIG) * 3 / 2, 0xf6c445, 255, 2, 0);
+         if (menu_top + nvis < nitems) text_draw(F_SMALL, "v", px + pw - pw / 40, py + text_h(F_BIG) * 3 / 2 + nvis * rowh - text_h(F_SMALL), 0xf6c445, 255, 2, 0);
          {
             const char *note = menu_notes ? menu_notes[sel] : menu_note;
             if (note && *note) {
                char fit[300];
                text_fit(F_TINY, note, pw * 19 / 20, fit, sizeof fit);
-               text_draw(F_TINY, fit, W / 2, py + ph - text_h(F_TINY) * 7 / 2, menu_notes ? 0x9aa6c8 : 0x6f7a98, 230, 1, 0);
+               text_draw(F_TINY, fit, W / 2, py + ph - text_h(F_TINY) * 7 / 2, menu_notes ? 0x9aa6c8 : menu_note_red ? 0xff6a6a : 0x6f7a98, 255, 1, 0);
             }
          }
-         text_draw(F_TINY, menu_lr ? "Left / Right: change     B1: next     B2 / Esc: back" : "B1: select     B2 / Esc: back",
-                   W / 2, py + ph - text_h(F_TINY) * 3 / 2, 0x8890a8, 220, 1, 0);
+         {
+            char fit[200];
+            text_fit(F_TINY, menu_hint ? menu_hint : menu_lr ? "Left / Right: change     B1: next     B2 / Esc: back" : "B1: select     B2 / Esc: back",
+                     pw * 19 / 20, fit, sizeof fit);
+            text_draw(F_TINY, fit, W / 2, py + ph - text_h(F_TINY) * 3 / 2, 0x8890a8, 220, 1, 0);
+         }
          end_frame();
          dirty = 0;
       }
@@ -3084,7 +3566,7 @@ static int menu(const char *title, const char **items, int nitems, int sel)
       dirty = 1;
       if (a == A_UP) sel = (sel + nitems - 1) % nitems;
       else if (a == A_DOWN) sel = (sel + 1) % nitems;
-      else if (a == A_OK) { menu_dir = 0; return sel; }
+      else if (a == A_OK) { menu_dir = 0; if (menu_chord && menu_up_held()) return -2; return sel; }
       else if (menu_lr && (a == A_LEFT || a == A_RIGHT)) { menu_dir = a == A_LEFT ? -1 : 1; return sel; }
       else if (a == A_OPT || a == A_BACK || a == A_MENU) return -1;
    }
@@ -3372,11 +3854,77 @@ static void saver_slide(GAME *g, int alpha, int dx, int dy)
    text_draw(F_BIG, fit, W / 2 + dx, r.y + r.h + text_h(F_BIG) / 3, 0xf6c445, alpha, 1, 1);
 }
 
+/* 0.4.6.2: sleep mode - the screen is handed back, the console is blanked (the monitor loses its signal on
+   the Pi's KMS driver) and any pad button, stick move or key wakes it.  The wake press is used up. */
+#define VT_TIOCL_UNBLANK 4
+#define VT_TIOCL_BLANK 14
+static void sleep_display(void)
+{
+   int tfd, i, restore = 0, woke = 0;
+   struct termios saved, raw;
+   SDL_Joystick *sj[4];
+   int nsj = 0;
+   char cmd[2];
+   mlog("sleep mode: display off");
+   audio_close();               /* SDL_Quit below would leave the menu sounds with a dead device */
+   video_close();
+   tfd = open("/dev/tty", O_RDWR | O_NOCTTY);
+   if (tfd < 0) tfd = open("/dev/tty1", O_RDWR | O_NOCTTY);
+   if (tfd >= 0) {
+      if (tcgetattr(tfd, &saved) == 0) { raw = saved; raw.c_lflag &= ~(ECHO | ICANON); raw.c_cc[VMIN] = 0; raw.c_cc[VTIME] = 0; tcsetattr(tfd, TCSANOW, &raw); restore = 1; }
+      { const char *b = "\033[0m\033[30;40m\033[?25l\033[2J\033[3J\033[H"; if (write(tfd, b, strlen(b)) < 0) {} }
+      cmd[0] = VT_TIOCL_BLANK; cmd[1] = 0;
+      if (ioctl(tfd, TIOCLINUX, cmd) < 0) mlog("sleep mode: console blank refused (%s); the screen stays black", strerror(errno));
+      tcflush(tfd, TCIFLUSH);
+   }
+   if (SDL_Init(SDL_INIT_JOYSTICK | SDL_INIT_EVENTS) == 0) {
+      for (i = 0; i < SDL_NumJoysticks() && nsj < 4; i++) { SDL_Joystick *j = SDL_JoystickOpen(i); if (j) sj[nsj++] = j; }
+   }
+   while (!woke && running) {
+      SDL_Event e;
+      char b[16];
+      if (quit_sig) { running = 0; break; }
+      while (SDL_PollEvent(&e)) {
+         if (e.type == SDL_JOYBUTTONDOWN) woke = 1;
+         else if (e.type == SDL_JOYHATMOTION && e.jhat.value) woke = 1;
+         else if (e.type == SDL_JOYAXISMOTION && (e.jaxis.value > 16000 || e.jaxis.value < -16000)) woke = 1;
+         else if (e.type == SDL_JOYDEVICEADDED && nsj < 4) { SDL_Joystick *j = SDL_JoystickOpen(e.jdevice.which); if (j) sj[nsj++] = j; }
+         else if (e.type == SDL_QUIT) { running = 0; woke = 1; }
+      }
+      if (tfd >= 0 && read(tfd, b, sizeof b) > 0) woke = 1;    /* a key, or a GPIO switch sending one */
+      if (!woke) SDL_Delay(50);
+   }
+   for (i = 0; i < nsj; i++) SDL_JoystickClose(sj[i]);
+   SDL_Quit();
+   if (tfd >= 0) {
+      cmd[0] = VT_TIOCL_UNBLANK; cmd[1] = 0;
+      if (ioctl(tfd, TIOCLINUX, cmd) < 0) { }
+      tcflush(tfd, TCIFLUSH);
+      if (restore) tcsetattr(tfd, TCSANOW, &saved);
+      close(tfd);
+   }
+   mlog("sleep mode: display on");
+   if (!set_hidelaunch) con_show(); 
+   if (!video_open()) {
+      char why[sizeof exit_why];
+      snprintf(why, sizeof why, "%s", exit_why);
+      exit_why[0] = 0;
+      set_exit_why(1, "couldn't get the screen back after sleep mode - %s", why);
+      exit(1);
+   }
+   audio_open();
+   hk_down = 0;
+}
+
 static void screensaver(int tab, int sel)
 {
    int pick[MAXG], np = 0, i, cur = -1, prev = -1, k = 0, style = set_saverstyle;
    int dx = 0, dy = 0, pdx = 0, pdy = 0, drawn = 0;
    Uint32 slide_at = 0;
+   if (style == 3) {
+      if (getenv("VANTAGE_FE_KEYS") || getenv("VANTAGE_FE_SHOT") || getenv("VANTAGE_FE_JOYEV")) style = 2;   /* test runs: no real sleep */
+      else { sleep_display(); return; }
+   }
    for (i = 0; i < ngames; i++)
       if (games[i].kind == 'S' && has_snap_file(&games[i])) pick[np++] = i;
    for (i = np - 1; i > 0; i--) { int j = rand() % (i + 1), t = pick[i]; pick[i] = pick[j]; pick[j] = t; }
@@ -3415,6 +3963,61 @@ static void screensaver(int tab, int sel)
       }
       if (!redraw) SDL_Delay(40);
    }
+}
+
+/* ---- 0.4.2: a clean start for another pad.  What a pad has set up: joystick.cfg (System > Configure joystick),
+        the per-game and default setups made in VAntAGE's Tab menu (keys/<game>.joy), and the note that the first-run
+        offer was shown (.joy-asked).  Reset keeps the first two as .old files and removes the note. ---- */
+static int joy_has_settings(void)
+{
+   DIR *d;
+   struct dirent *de;
+   int found = exists("joystick.cfg") || exists(".joy-asked") || exists("joypads");
+   if (!found && (d = opendir("keys")) != NULL) {
+      while ((de = readdir(d)) != NULL) {
+         size_t n = strlen(de->d_name);
+         if (n > 4 && !strcmp(de->d_name + n - 4, ".joy")) { found = 1; break; }
+      }
+      closedir(d);
+   }
+   return found;
+}
+
+static int joy_reset_all(void)
+{
+   DIR *d;
+   struct dirent *de;
+   int ok = 1;
+   if (exists("joystick.cfg") && rename("joystick.cfg", "joystick.cfg.old") != 0 && unlink("joystick.cfg") != 0) ok = 0;
+   unlink(".joy-asked");
+   if ((d = opendir("joypads")) != NULL) {      /* each pad's saved setup is kept as .old; its "seen" note goes, so it is offered again */
+      while ((de = readdir(d)) != NULL) {
+         size_t n = strlen(de->d_name);
+         char from[300], to[310];
+         if (n < 6 || n > 200) continue;
+         snprintf(from, sizeof from, "joypads/%s", de->d_name);
+         if (!strcmp(de->d_name + n - 5, ".seen")) { if (unlink(from) != 0) ok = 0; }
+         else if (!strcmp(de->d_name + n - 4, ".cfg")) {
+            snprintf(to, sizeof to, "joypads/%s.old", de->d_name);
+            if (rename(from, to) != 0 && unlink(from) != 0) ok = 0;
+         }
+      }
+      closedir(d);
+   }
+   active_guid[0] = 0;
+   if ((d = opendir("keys")) != NULL) {
+      while ((de = readdir(d)) != NULL) {
+         size_t n = strlen(de->d_name);
+         if (n > 4 && n < 200 && !strcmp(de->d_name + n - 4, ".joy")) {
+            char from[300], to[310];
+            snprintf(from, sizeof from, "keys/%s", de->d_name);
+            snprintf(to, sizeof to, "keys/%s.old", de->d_name);
+            if (rename(from, to) != 0 && unlink(from) != 0) ok = 0;
+         }
+      }
+      closedir(d);
+   }
+   return ok;
 }
 
 /* ---- r16: System > Configure joystick, in the manner of EmulationStation:
@@ -3573,7 +4176,7 @@ static void joystick_setup(void)
       }
       if (finished && now - done_at > 1500) return;
       if (dirty) {
-         int pw = W >= H ? W * 70 / 100 : W * 92 / 100, rowh = text_h(F_SMALL) * 13 / 10;
+         int pw = (W >= H && W * 4 >= H * 6) ? W * 70 / 100 : W * 92 / 100, rowh = text_h(F_SMALL) * 13 / 10;   /* 4:3 gets the wide panel too */
          int ph = rowh * J_N + text_h(F_BIG) * 2 + text_h(F_MED) * 3 + text_h(F_TINY) * 4;
          int px = (W - pw) / 2, py = (H - ph) / 2, y, k;
          char line[240], fit[240];
@@ -3615,8 +4218,11 @@ static void joystick_setup(void)
             snprintf(line, sizeof line, nb[J_START] >= 0 ? "Press the button to use as SHIFT (hold: START)" : "Press the button to use as SHIFT (hold: no SHIFT)");
          else
             snprintf(line, sizeof line, "Press the button for %s", jshort[step]);
-         text_fit(F_MED, line, pw * 9 / 10, fit, sizeof fit);
-         text_draw(F_MED, fit, W / 2, y, 0xf6c445, 255, 1, 1);
+         {  /* a long prompt drops to the smaller font before it is cut short */
+            int pf = text_w(F_MED, line) > pw * 9 / 10 ? F_SMALL : F_MED;
+            text_fit(pf, line, pw * 9 / 10, fit, sizeof fit);
+            text_draw(pf, fit, W / 2, y, 0xf6c445, 255, 1, 1);
+         }
          y += text_h(F_MED) * 3 / 2;
          if (held >= 0 && !skipped && !finished) {   /* hold-to-skip bar */
             int bw = pw * 6 / 10, f = (int)((now - held_at) * (Uint32)bw / 2000);
@@ -3653,6 +4259,62 @@ static const char *btn_name(int b, char *buf, size_t n)
       if (jbtn[order[i]] == b) { snprintf(buf, n, "%s", jshort[order[i]]); return buf; }
    snprintf(buf, n, "button %d", b);
    return buf;
+}
+
+/* 0.4.2: the first time the menu starts with a pad connected and no joystick setup, say what the default buttons
+   are and offer the setup.  Asked once; System > Reset joystick settings makes it ask again. */
+static void joy_pads_check(void)
+{
+   static const char *yn[2] = { "Use the default buttons", "Set up the buttons now" };
+   static char note[260];
+   int i, prompted = 0;
+   char g[40];
+   joy_pending = 0;
+   if (!njoys || getenv("VANTAGE_FE_KEYS") || getenv("VANTAGE_FE_SHOT")) return;
+   if (joy_target < 0 || joy_target >= njoys) joy_target = 0;
+   if (!exists("joypads") && (exists("joystick.cfg") || exists(".joy-asked"))) {   /* from before pads were recorded */
+      pad_guid(joys[joy_target], g, sizeof g);
+      snprintf(active_guid, sizeof active_guid, "%s", g);
+      if (exists("joystick.cfg")) pad_store(g); else pad_mark_seen(g);
+   }
+   {  /* a queued stick report must not scroll the offer: drop them, and every pad earns its direction again */
+      SDL_JoystickUpdate();
+      SDL_PumpEvents();
+      SDL_FlushEvents(SDL_JOYAXISMOTION, SDL_JOYHATMOTION);
+      for (i = 0; i < njoys; i++) { joylive[i] = 0; joyopened[i] = SDL_GetTicks(); }
+   }
+   for (i = 0; i < njoys; i++) {
+      int few, pick;
+      pad_guid(joys[i], g, sizeof g);
+      if (pad_known(g)) continue;
+      pad_mark_seen(g);
+      padroles(joys[i], &defroles);
+      few = defroles.back < 0 || defroles.start < 0;
+      if (few)
+         snprintf(note, sizeof note, "This pad has only %d buttons: no SELECT + START to reach the System menu - set the buttons up",
+                  SDL_JoystickNumButtons(joys[i]));
+      else
+         snprintf(note, sizeof note, "Default: button 0 selects, 1 is options, SELECT (%d) + START (%d) = System menu / leave a game",
+                  defroles.back, defroles.start);
+      menu_note = note;
+      pick = menu("Gamepad found", yn, 2, few ? 1 : 0);
+      menu_note = NULL;
+      mlog("new pad %s (%s, %d buttons): %s", SDL_JoystickName(joys[i]) ? SDL_JoystickName(joys[i]) : "?", g,
+           SDL_JoystickNumButtons(joys[i]), pick == 1 ? "set up the buttons" : "default buttons");
+      pad_apply(g);                       /* a new pad starts from the default buttons */
+      if (pick == 1) joystick_setup();    /* saving records the setup for this pad */
+      prompted = 1;
+      joy_target = i;
+   }
+   if (!prompted) {                       /* a pad seen before: its own setup comes back */
+      pad_guid(joys[joy_target], g, sizeof g);
+      if (strcmp(g, active_guid)) {
+         pad_apply(g);
+         padroles(joys[joy_target], &defroles);
+         mlog("pad %s (%s): its saved settings %s", SDL_JoystickName(joys[joy_target]) ? SDL_JoystickName(joys[joy_target]) : "?", g,
+              jcfg ? "restored" : "are the default buttons");
+      }
+   }
 }
 
 static void shift_menu(void)
@@ -3863,6 +4525,13 @@ static int vopt_store(const VOPT *o, int v)
    return vcfg_put(o->key, s, o->label);
 }
 static int list_stale;          /* the game list needs building again (ROM folder changed) */
+static void roms_refresh(void)  /* the ROM folder changed (another folder, or ROMs added / removed remotely) */
+{
+   int i;
+   for (i = 0; i < ngames; i++)
+      if (games[i].kind == 'S') games[i].have = roms_present(games[i].name) || (games[i].parent[0] && roms_present(games[i].parent));
+   list_stale = 1;
+}
 static void vopt_folder(const VOPT *o)
 {
    char cur[101], info[200];
@@ -3875,11 +4544,8 @@ static void vopt_folder(const VOPT *o)
    if (!vcfg_put(o->key, cur, o->label)) { say(1, "Couldn't save vantage.cfg (folder not writable?)"); return; }
    if (!strcmp(o->key, "snap")) snprintf(snap_dir, sizeof snap_dir, "%s", cur);
    if (!strcmp(o->key, "rompath")) {
-      int i;
       snprintf(rom_dir, sizeof rom_dir, "%s", cur);
-      for (i = 0; i < ngames; i++)
-         if (games[i].kind == 'S') games[i].have = roms_present(games[i].name) || (games[i].parent[0] && roms_present(games[i].parent));
-      list_stale = 1;
+      roms_refresh();
    }
    if (stat(cur, &st) != 0 || !S_ISDIR(st.st_mode)) say(1, "Saved, but there's no folder %s yet", cur);
    else say(0, "%s: %s", o->label, cur);
@@ -4058,13 +4724,1260 @@ static int kiosk_unlock(void)
    }
 }
 
+/* 0.4.2: player controls from USB (the default), or from a keyboard / joystick wired to the GPIO locations.
+   gpio.cfg's "enabled=" line is the setting; vantage-gpio.service reads it (see source/gpio/vantage-gpio.c). */
+static int gpio_enabled(void)
+{
+   FILE *f = fopen("gpio.cfg", "r");
+   char line[200], v[32];
+   int on = 0;
+   if (!f) return 0;
+   while (fgets(line, sizeof line, f))
+      if (sscanf(line, " enabled = %31s", v) == 1) { on = !strcasecmp(v, "yes") || !strcmp(v, "1"); break; }
+   fclose(f);
+   return on;
+}
+static int gpio_has_pins(void)       /* at least one switch given a GPIO number */
+{
+   FILE *f = fopen("gpio.cfg", "r");
+   char line[200], k[40];
+   int n, any = 0;
+   if (!f) return 0;
+   while (fgets(line, sizeof line, f))
+      if (sscanf(line, " %39[a-z0-9_] = %d", k, &n) == 2 && strcmp(k, "debounce_ms") && strcmp(k, "enabled")) any = 1;
+   fclose(f);
+   return any;
+}
+static int gpio_set_enabled(int on)   /* rewrite gpio.cfg with the enabled= line changed, the rest kept as it was */
+{
+   FILE *f = fopen("gpio.cfg", "r"), *o;
+   char line[400], v[32], **keep = NULL;
+   int n = 0, i, done = 0, ok = 1;
+   if (f) {
+      while (fgets(line, sizeof line, f)) {
+         char **nk = realloc(keep, (size_t)(n + 1) * sizeof *keep);
+         if (!nk) { ok = 0; break; }
+         keep = nk;
+         if (!done && sscanf(line, " enabled = %31s", v) == 1) { snprintf(line, sizeof line, "enabled=%s\n", on ? "yes" : "no"); done = 1; }
+         keep[n++] = strdup(line);
+      }
+      fclose(f);
+   }
+   if (!(o = fopen("gpio.cfg.tmp", "w"))) ok = 0;
+   if (ok) {
+      if (!done) fprintf(o, "enabled=%s\n", on ? "yes" : "no");
+      for (i = 0; i < n; i++) fputs(keep[i], o);
+      if (fclose(o) != 0) ok = 0;
+      if (ok && rename("gpio.cfg.tmp", "gpio.cfg") != 0) ok = 0;
+   }
+   for (i = 0; i < n; i++) free(keep[i]);
+   free(keep);
+   return ok;
+}
+static int sudo_ctl(const char *what, const char *unit) { char c[160]; snprintf(c, sizeof c, "sudo -n systemctl %s %s.service >/dev/null 2>&1", what, unit); return system(c) == 0; }
+static const char *controls_name(void) { return gpio_enabled() ? "GPIO keyboard / joystick" : "USB (default)"; }
+
+static void controls_cycle(void)      /* USB <-> GPIO keyboard / joystick */
+{
+   int on = !gpio_enabled();
+   if (on && !exists("vantage-gpio")) { say(1, "The GPIO program isn't installed - run install.sh again"); return; }
+   if (on && !gpio_has_pins()) { say(1, "gpio.cfg has no locations - use System > Set up the GPIO locations"); return; }
+   if (!gpio_set_enabled(on)) { say(1, "Couldn't save gpio.cfg (folder not writable?)"); return; }
+   mlog("player controls: %s", on ? "GPIO" : "USB");
+   if (!sudo_ctl(on ? "restart" : "stop", "vantage-gpio"))
+      say(1, on ? "Saved, but the GPIO service wouldn't start - see: journalctl -u vantage-gpio" : "Saved, but the GPIO service wouldn't stop - it stops at the next reboot");
+   else
+      say(0, on ? "Player controls: GPIO keyboard / joystick on (USB devices still work)" : "Player controls: USB");
+}
+
+/* ---- 0.4.2: the GPIO setup page.  While its screen is open the menu serves gpio-config.html on the local network
+        (port 8080), so the pins can be set up from a phone or computer; "Save to Pi" needs the PIN shown on this screen.
+        It serves only that page and gpio.cfg, writes only a gpio.cfg that passes the check below, and stops when the
+        screen is left. ---- */
+static int gfn_index(const char *k);
+static int sk_index(const char *k);
+static int web_cfg_ok(const char *b, size_t n)   /* every line: blank, a # comment, or a known key = a plain value */
+{
+   static const char *const keys[] = { "enabled", "active", "debounce_ms", "chip", "p1_up", "p1_down", "p1_left", "p1_right", "p1_b1", "p1_b2",
+      "p1_b3", "p1_start", "p1_coin", "p2_up", "p2_down", "p2_left", "p2_right", "p2_b1", "p2_b2", "p2_b3", "p2_start", "p2_coin",
+      "esc", "enter", "tab", "pause", "reset", NULL };
+   size_t i = 0;
+   while (i < n) {
+      char line[160], k[40], v[100];
+      size_t l = 0;
+      int ok = 0, j;
+      while (i < n && b[i] != '\n') { if (l < sizeof line - 1) line[l++] = b[i]; i++; }
+      i++;
+      line[l] = 0;
+      { char *c = line; while (*c == ' ' || *c == '\t' || *c == '\r') c++; if (!*c || *c == '#') continue; }
+      if (sscanf(line, " %39[a-z0-9_] = %99[^\r\n#]", k, v) != 2) return 0;
+      for (j = 0; keys[j]; j++) if (!strcmp(k, keys[j])) ok = 1;
+      if (!strcmp(k, "shift") || !strncmp(k, "shift_", 6)) {          /* 0.4.2: the shift switch and its shifted keys */
+         char *e = v + strlen(v);
+         int fi;
+         while (e > v && (e[-1] == ' ' || e[-1] == '\t')) *--e = 0;
+         fi = gfn_index(!strcmp(k, "shift") ? v : k + 6);
+         if (!strcmp(k, "shift") && !strcmp(v, "none")) continue;
+         if (fi < 0) return 0;
+         if (strcmp(k, "shift") && sk_index(v) < 0) return 0;
+         continue;
+      }
+      if (!ok) return 0;
+      if (!strcmp(k, "chip")) { if (strncmp(v, "/dev/gpiochip", 13) || strlen(v) > 20) return 0; }
+      else if (!strcmp(k, "enabled") || !strcmp(k, "active")) { if (!(strstr(v, "yes") || strstr(v, "no") || strstr(v, "high") || strstr(v, "low"))) return 0; }
+      else { char *e; long x = strtol(v, &e, 10); while (*e == ' ' || *e == '\t') e++; if (*e || x < 0 || x > 63) return 0; }
+   }
+   return 1;
+}
+
+static void web_ip(char *out, size_t n)
+{
+   struct ifaddrs *ifa, *p;
+   snprintf(out, n, "this-pi");
+   if (getifaddrs(&ifa) != 0) return;
+   for (p = ifa; p; p = p->ifa_next)
+      if (p->ifa_addr && p->ifa_addr->sa_family == AF_INET && !(p->ifa_flags & 8 /* IFF_LOOPBACK */)) {
+         inet_ntop(AF_INET, &((struct sockaddr_in *)p->ifa_addr)->sin_addr, out, (socklen_t)n);
+         break;
+      }
+   freeifaddrs(ifa);
+}
+
+/* what the remote page may save as gpio.cfg: returns an HTTP status (called from the server's thread) */
+static int rw_gpio_post(const char *body, size_t n, const char **msg)
+{
+   int was;
+   FILE *f;
+   if (!web_cfg_ok(body, n)) { *msg = "that isn't a valid gpio.cfg"; return 400; }
+   was = gpio_enabled();    /* the page changes the locations; the mode is chosen in the menu */
+   f = fopen("gpio.cfg.tmp", "w");
+   if (!f || fwrite(body, 1, n, f) != n || fclose(f) != 0 || rename("gpio.cfg.tmp", "gpio.cfg") != 0) { *msg = "couldn't write gpio.cfg"; return 500; }
+   gpio_set_enabled(was);
+   if (was) sudo_ctl("restart", "vantage-gpio");
+   mlog("gpio.cfg saved from the remote page");
+   *msg = was ? "saved - the GPIO controls restarted" : "saved - choose GPIO in System > Player controls on the Pi to use it";
+   return 200;
+}
+
+static void rw_log(const char *what, const char *name) { mlog("remote access: %s %s", what, name); }
+
+#include "vt_remote.h"
+
+/* System > Remote access: the HTTPS page for captures, ROMs and the GPIO setup, served while this screen is open */
+static void remote_screen(void)
+{
+   char u[80], pn[40], ip[48], fp[48];
+   const char *items[4];
+   int port = 0;
+   if (!exists("remote.html") || !exists("gpio-config.html")) { say(1, "remote.html is missing - run install.sh again"); return; }
+   {
+      static char samp[200];
+      if (!vcfg_get("samples", samp, sizeof samp) || !*samp) snprintf(samp, sizeof samp, "sounds");
+      if (!rw_start(&port, rom_dir, samp)) { say(1, "Couldn't start remote access (no network port free, or the certificate couldn't be made)"); return; }
+   }
+   web_ip(ip, sizeof ip);
+   snprintf(u, sizeof u, "Open  https://%s:%d", ip, port);
+   snprintf(pn, sizeof pn, "PIN: %s", rw_pin);
+   snprintf(fp, sizeof fp, "Certificate: %.11s...", rw_fp);
+   items[0] = u; items[1] = pn; items[2] = fp; items[3] = "Stop remote access";
+   mlog("remote access on https://%s:%d", ip, port);
+   menu_note = "Local network only. The browser warns once about the certificate.";
+   for (;;) { int sel = menu("Remote access", items, 4, 3); if (sel == 3 || sel < 0 || !running) break; }
+   menu_note = NULL;
+   rw_stop();
+   if (rw_changed) { rw_changed = 0; roms_refresh(); }
+   mlog("remote access stopped");
+}
+
+/* the profile files, sorted: names (without .cfg) into names[], returns how many */
+static int prof_list(char names[][28], int max)
+{
+   DIR *d = opendir("gpio-profiles");
+   struct dirent *de;
+   int n = 0, i, j;
+   if (!d) return 0;
+   while ((de = readdir(d)) != NULL && n < max) {
+      size_t l = strlen(de->d_name);
+      char nm[28];
+      if (l < 5 || l > 27 || strcmp(de->d_name + l - 4, ".cfg")) continue;
+      snprintf(nm, sizeof nm, "%.*s", (int)(l - 4), de->d_name);
+      if (prof_name_ok(nm)) snprintf(names[n++], 28, "%s", nm);
+   }
+   closedir(d);
+   for (i = 1; i < n; i++) for (j = i; j > 0 && strcasecmp(names[j - 1], names[j]) < 0 ? 0 : (j > 0 && strcasecmp(names[j - 1], names[j]) > 0); j--) {
+      char t[28]; snprintf(t, sizeof t, "%s", names[j]); snprintf(names[j], 28, "%s", names[j - 1]); snprintf(names[j - 1], 28, "%s", t);
+   }
+   return n;
+}
+
+/* 0.4.2: save, load and delete GPIO keymap profiles, and give a game its own.  Returns 1 if a profile was loaded into the
+   screen's working keymap (the caller then offers to save it as the keymap in use). */
+static int profiles_screen(int *pin)
+{
+   static char names[40][28];
+   int sel = 0, loaded = 0;
+   for (;;) {
+      const char *items[5];
+      char note[160];
+      int n = prof_list(names, 40), r, i;
+      items[0] = "Load a profile...";
+      items[1] = "Save the current keymap as...";
+      items[2] = "Delete a profile...";
+      items[3] = "Set a game's profile...";
+      items[4] = "Back";
+      snprintf(note, sizeof note, "%d saved. Games with a profile use it while they run; every other game uses the keymap saved from the GPIO screen.", n);
+      menu_note = note;
+      r = menu("Keymap profiles", items, 5, sel);
+      menu_note = NULL;
+      if (r < 0 || r == 4 || !running) return loaded;
+      sel = r;
+      if (r == 1) {
+         char buf[32] = "", fname[64], name2[40];
+         FILE *o;
+         if (!text_entry("Save keymap profile", "Name it, then Save. Letters, numbers, space, - and _", buf, 24, "", "Revert")) continue;
+         for (i = 0; buf[i]; i++) if (!((buf[i] >= 'A' && buf[i] <= 'Z') || (buf[i] >= 'a' && buf[i] <= 'z') || (buf[i] >= '0' && buf[i] <= '9') || buf[i] == '-' || buf[i] == '_' || buf[i] == ' ')) buf[i] = '_';
+         if (!prof_name_ok(buf)) { say(1, "That name can't be used"); continue; }
+         snprintf(fname, sizeof fname, "gpio-profiles/%s.cfg", buf);
+         if (access(fname, F_OK) == 0) {
+            static const char *yn[2] = { "Yes, replace it", "No" };
+            snprintf(name2, sizeof name2, "Replace %s?", buf);
+            if (menu(name2, yn, 2, 1) != 0) continue;
+         }
+         mkdir("gpio-profiles", 0755);
+         if (!(o = fopen(fname, "w"))) { say(1, "Couldn't save the profile (folder not writable?)"); continue; }
+         fprintf(o, "# pi-VAntAGE GPIO keymap profile: the locations, the shift switch and the shifted keys\n");
+         gpio_write_mapping(o, pin);
+         if (fclose(o) != 0) say(1, "Couldn't save the profile"); else say(0, "Saved profile: %s", buf);
+      } else if (r == 0 || r == 2) {
+         const char *pl[41];
+         int k;
+         if (n == 0) { say(1, "No profiles saved yet"); continue; }
+         for (i = 0; i < n; i++) pl[i] = names[i];
+         k = menu(r == 0 ? "Load which profile?" : "Delete which profile?", pl, n, 0);
+         if (k < 0 || !running) continue;
+         if (r == 0) {
+            char fname[64];
+            snprintf(fname, sizeof fname, "gpio-profiles/%s.cfg", names[k]);
+            gpio_load_file(fname, pin);
+            loaded = 1;
+            say(0, "Loaded %s. Choose Save to make it the keymap in use", names[k]);
+         } else {
+            static const char *yn[2] = { "Yes, delete it", "No, keep it" };
+            char fname[64], t[60], cur[64];
+            snprintf(t, sizeof t, "Delete %s?", names[k]);
+            if (menu(t, yn, 2, 1) != 0) continue;
+            snprintf(fname, sizeof fname, "gpio-profiles/%s.cfg", names[k]);
+            if (unlink(fname) != 0) { say(1, "Couldn't delete it"); continue; }
+            for (i = 0; i < ngames; i++) if (gg_get(games[i].name, cur, sizeof cur) && !strcmp(cur, names[k])) gg_set(games[i].name, "");
+            say(0, "Deleted %s", names[k]);
+         }
+      } else if (r == 3) {
+         static int gl[MAXG];
+         static char lab[MAXG][130];
+         const char *gi[MAXG];
+         int ng = 0, k, gsel = 0;
+         for (i = 0; i < ngames; i++) if (games[i].kind == 'S' && games[i].have) gl[ng++] = i;
+         if (!ng) { say(1, "No games are installed yet"); continue; }
+         for (;;) {
+            const char *pl[42];
+            int pk;
+            for (k = 0; k < ng; k++) {
+               char cur[64];
+               snprintf(lab[k], sizeof lab[k], "%s%s%s", games[gl[k]].desc, gg_get(games[gl[k]].name, cur, sizeof cur) ? "  >  " : "", cur[0] ? cur : "");
+               gi[k] = lab[k];
+            }
+            menu_note = "Pick a game, then the profile it uses while it runs";
+            k = menu("Set a game's profile", gi, ng, gsel);
+            menu_note = NULL;
+            if (k < 0 || !running) break;
+            gsel = k;
+            pl[0] = "Default keymap (no profile)";
+            for (i = 0; i < n; i++) pl[i + 1] = names[i];
+            pk = menu(games[gl[k]].desc, pl, n + 1, 0);
+            if (pk < 0 || !running) continue;
+            if (pk > 0 && !exists("gpio-profiles")) { say(1, "No profiles saved yet"); continue; }
+            if (!gg_set(games[gl[k]].name, pk == 0 ? "" : names[pk - 1])) say(1, "Couldn't save gpio-games.cfg (folder not writable?)");
+         }
+      }
+   }
+}
+
+/* ---- 0.4.2: the GPIO location setup screen.  Pick each function from the list, move around a drawing of the Pi's 40-pin header
+        and press B1 on the pin you wired it to.  Everything is sized from the screen's width and height, so it fits a 4:3
+        CRT as well as a widescreen.  Hidden: Shift+W on a keyboard, or Start three times quickly, serves the same setup in a
+        browser on the network (remote_screen). ---- */
+typedef struct { const char *key, *name; int grp; SDL_Scancode sc; } GFUNC;
+#define NGF 23
+static const GFUNC gfn[NGF] = {
+   { "p1_up", "P1 Up", 0, SDL_SCANCODE_UP },      { "p1_down", "P1 Down", 0, SDL_SCANCODE_DOWN },
+   { "p1_left", "P1 Left", 0, SDL_SCANCODE_LEFT }, { "p1_right", "P1 Right", 0, SDL_SCANCODE_RIGHT },
+   { "p1_b1", "P1 B1", 0, SDL_SCANCODE_LCTRL },   { "p1_b2", "P1 B2", 0, SDL_SCANCODE_LALT },
+   { "p1_b3", "P1 B3", 0, SDL_SCANCODE_SPACE },   { "p1_start", "P1 Start", 0, SDL_SCANCODE_1 },
+   { "p1_coin", "P1 Coin", 0, SDL_SCANCODE_5 },
+   { "p2_up", "P2 Up", 1, SDL_SCANCODE_R },       { "p2_down", "P2 Down", 1, SDL_SCANCODE_F },
+   { "p2_left", "P2 Left", 1, SDL_SCANCODE_D },   { "p2_right", "P2 Right", 1, SDL_SCANCODE_G },
+   { "p2_b1", "P2 B1", 1, SDL_SCANCODE_A },       { "p2_b2", "P2 B2", 1, SDL_SCANCODE_S },
+   { "p2_b3", "P2 B3", 1, SDL_SCANCODE_Q },       { "p2_start", "P2 Start", 1, SDL_SCANCODE_2 },
+   { "p2_coin", "P2 Coin", 1, SDL_SCANCODE_6 },
+   { "esc", "Esc", 2, SDL_SCANCODE_ESCAPE },      { "enter", "Enter", 2, SDL_SCANCODE_RETURN },
+   { "tab", "Tab", 2, SDL_SCANCODE_TAB },         { "pause", "Pause", 2, SDL_SCANCODE_P },
+   { "reset", "Reset", 2, SDL_SCANCODE_F3 }
+};
+static const int gdef[NGF] = { 18, 23, 24, 25, 8, 7, 12, 16, 20,  17, 27, 22, 10, 9, 11, 5, 6, 13,  -1, -1, -1, -1, -1 };
+/* BCM GPIO number at each physical header pin (1..40); -1 where the pin isn't a GPIO */
+static const int pinbcm[41] = { -1, -1, -1, 2, -1, 3, -1, 4, 14, -1, 15, 17, 18, 27, -1, 22, 23, -1, 24, 10, -1, 9, 25, 11, 8, -1, 7,
+                                0, 1, 5, -1, 6, 12, 13, -1, 19, 16, 26, 20, -1, 21 };
+enum { PK_OK, PK_GND, PK_PWR, PK_AVOID, PK_ID };
+static int pin_kind(int p)
+{
+   int b = pinbcm[p];
+   if (p == 6 || p == 9 || p == 14 || p == 20 || p == 25 || p == 30 || p == 34 || p == 39) return PK_GND;
+   if (p == 1 || p == 2 || p == 4 || p == 17) return PK_PWR;
+   if (p == 27 || p == 28) return PK_ID;
+   if (b == 2 || b == 3 || b == 14 || b == 15) return PK_AVOID;
+   return PK_OK;
+}
+static int bcm_pin(int g) { int p; for (p = 1; p <= 40; p++) if (pinbcm[p] == g) return p; return 0; }
+
+/* 0.4.2: the shift switch and the shifted keys.  g_shift is the function that acts as the shift key (-1 none); g_sk[f] is the key
+   function f sends while shift is held (0 = nothing set, else 1 + the index in sk_name).  The names are the ones vantage-gpio reads. */
+static int g_shift = -1;
+static int g_sk[NGF];
+static const char *sk_name[] = { "esc", "enter", "tab", "pause", "reset", "f1", "f2", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12",
+                                 "space", "backspace", "up", "down", "left", "right", "lctrl", "lalt",
+                                 "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "y", "n" };
+static const char *sk_label[] = { "Esc", "Enter", "Tab", "P (pause)", "F3 (reset)", "F1", "F2", "F4", "F5", "F6", "F7", "F8", "F9", "F10",
+                                  "F11", "F12", "Space", "Backspace", "Up", "Down", "Left", "Right", "Left Ctrl", "Left Alt",
+                                  "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "Y", "N" };
+#define NSK ((int)(sizeof sk_name / sizeof sk_name[0]))
+static int gfn_index(const char *k) { int i; for (i = 0; i < NGF; i++) if (!strcmp(k, gfn[i].key)) return i; return -1; }
+static int sk_index(const char *k) { int i; for (i = 0; i < NSK; i++) if (!strcmp(k, sk_name[i])) return i; return -1; }
+
+/* the mapping lines of one file (gpio.cfg or a profile): the pins, the shift switch and the shifted keys */
+static void gpio_load_file(const char *path, int *pin)
+{
+   FILE *f = fopen(path, "r");
+   char line[300], k[40], v[60];
+   int n, i;
+   for (i = 0; i < NGF; i++) { pin[i] = f ? -1 : gdef[i]; g_sk[i] = 0; }
+   g_shift = -1;
+   if (!f) return;
+   while (fgets(line, sizeof line, f)) {
+      if (sscanf(line, " %39[a-z0-9_] = %59[^\r\n# ]", k, v) != 2) continue;
+      if (!strcmp(k, "shift")) { g_shift = gfn_index(v); continue; }
+      if (!strncmp(k, "shift_", 6)) { int fi = gfn_index(k + 6), ki = sk_index(v); if (fi >= 0 && ki >= 0) g_sk[fi] = ki + 1; continue; }
+      n = atoi(v);
+      for (i = 0; i < NGF; i++) if (!strcmp(k, gfn[i].key) && n >= 0 && n <= 63 && (n > 0 || v[0] == '0')) pin[i] = n;
+   }
+   fclose(f);
+}
+static void gpio_load(int *pin) { gpio_load_file("gpio.cfg", pin); }
+
+static void gpio_write_mapping(FILE *o, const int *pin)
+{
+   int i;
+   for (i = 0; i < NGF; i++) if (pin[i] >= 0) fprintf(o, "%s=%d\n", gfn[i].key, pin[i]);
+   if (g_shift >= 0) {
+      fprintf(o, "shift=%s\n", gfn[g_shift].key);
+      for (i = 0; i < NGF; i++) if (g_sk[i] > 0 && i != g_shift) fprintf(o, "shift_%s=%s\n", gfn[i].key, sk_name[g_sk[i] - 1]);
+   }
+}
+
+static int gpio_save(const int *pin)       /* the other lines of gpio.cfg (enabled, debounce, comments) stay as they are */
+{
+   FILE *f = fopen("gpio.cfg", "r"), *o;
+   char line[400], k[40];
+   int i, ok = 1;
+   if (!(o = fopen("gpio.cfg.tmp", "w"))) { if (f) fclose(f); return 0; }
+   if (f) {
+      while (fgets(line, sizeof line, f)) {
+         char *c = line;
+         int isfn = 0;
+         while (*c == ' ' || *c == '\t' || *c == '#') c++;
+         if (sscanf(c, "%39[a-z0-9_] =", k) == 1) {
+            for (i = 0; i < NGF; i++) if (!strcmp(k, gfn[i].key)) isfn = 1;
+            if (!strcmp(k, "shift") || !strncmp(k, "shift_", 6)) isfn = 1;
+         }
+         if (isfn || !strncmp(line, "# Player 1", 10) || !strncmp(line, "# Player 2", 10) || !strncmp(line, "# Extra keys", 12) ||
+             !strncmp(line, "# Pins (written", 15) || !strncmp(line, "# Locations (written", 20) || !strncmp(line, "# Shift", 7)) continue;
+         fputs(line, o);
+      }
+      fclose(f);
+   } else fputs("enabled=no\n", o);
+   fputs("\n# Locations (written by the setup screen; the numbers are BCM GPIO numbers)\n", o);
+   gpio_write_mapping(o, pin);
+   if (fclose(o) != 0) ok = 0;
+   if (ok && rename("gpio.cfg.tmp", "gpio.cfg") != 0) ok = 0;
+   if (ok && gpio_enabled()) sudo_ctl("restart", "vantage-gpio");
+   return ok;
+}
+
+static Uint32 gcol(int grp) { return grp == 0 ? 0x35d46b : grp == 1 ? 0x3d9bff : 0xd070ff; }
+
+/* light each function as its switch is pressed; needs the GPIO controls on and the config saved */
+/* ---- 0.4.2: the input test.  The GPIO service (vantage-gpio) is told to stop sending keys and to report which header pins are closed
+   to ground (gpio-state); the pins are matched here against the screen's own, unsaved, assignments.  Closing a pin to GND with a test
+   lead lights the function it is set to and circles the pin on the header; a pin with no function shows too. ---- */
+static int gpio_state_read(unsigned long *counter, unsigned long *mask, int *nlines)
+{
+   FILE *f = fopen("gpio-state", "r");
+   char tag[40];
+   unsigned long c = 0, m = 0;
+   int n = 0, ok;
+   if (!f) return 0;
+   ok = fscanf(f, "%39s %lu %lx %d", tag, &c, &m, &n) == 4 && !strcmp(tag, "vantage-gpio-state");
+   fclose(f);
+   if (ok) { *counter = c; *mask = m; *nlines = n; }
+   return ok;
+}
+
+static void gpio_test_screen(const int *pin)
+{
+   int down[NGF] = { 0 }, dirty = 1, i, ever = 0, heard = 0, nlines = 0, pressed = 0;
+   unsigned long counter = 0, mask = 0, shown_mask = 1UL << 31;
+   Uint32 t0 = SDL_GetTicks(), last = t0, lastbeat = t0;
+   char msg[200] = "";
+   int fcoin = -1, fstart = -1, canexit;          /* the way out: P1 Coin + P1 Start held for 0.7 s */
+   Uint32 combo = 0;
+   int restarted = 0;                             /* the service was found silent and restarted once */
+   FILE *tm = fopen("gpio-testmode", "w");
+   if (!tm) { say(1, "Couldn't start the input test (folder not writable?)"); return; }
+   fclose(tm);
+   if (!gpio_enabled()) sudo_ctl("restart", "vantage-gpio");     /* off: the service runs only for the test and stops afterwards */
+   for (i = 0; i < NGF; i++) { if (!strcmp(gfn[i].key, "p1_coin")) fcoin = i; if (!strcmp(gfn[i].key, "p1_start")) fstart = i; }
+   canexit = fcoin >= 0 && fstart >= 0 && pin[fcoin] >= 0 && pin[fstart] >= 0;
+   for (;;) {
+      SDL_Event e;
+      unsigned long c2, m2;
+      int n2;
+      Uint32 now = SDL_GetTicks();
+      if (quit_sig) { running = 0; break; }
+      while (SDL_PollEvent(&e)) {
+         if (e.type == SDL_QUIT) { running = 0; goto done; }
+         /* no time-out ends the test. The way out: the GPIO combo below, or from the USB side a keyboard
+            Esc / Backspace / Q, or the USB joystick's Start button (Coin/Select stays free for the Coin + Up screen capture) */
+         if (e.type == SDL_KEYDOWN && !e.key.repeat && (e.key.keysym.sym == SDLK_ESCAPE || e.key.keysym.sym == SDLK_BACKSPACE || e.key.keysym.sym == SDLK_q)) goto done;
+         if (e.type == SDL_JOYBUTTONDOWN) {
+            int ja;
+            joylive_button(e.jbutton.which);
+            pad_roles_of(e.jbutton.which);
+            ja = jbutton_action(e.jbutton.button);
+            if (ja == A_TAB) goto done;            /* Start: Coin/Select stays free for Coin + Up, the screen capture */
+         }
+      }
+      if (gpio_state_read(&c2, &m2, &n2)) {
+         if (c2 != counter || !heard) lastbeat = now;
+         counter = c2; nlines = n2; heard = 1;
+         if (m2 != mask) { mask = m2; if (mask) { ever = 1; last = now; } dirty = 1; }
+      } else if (heard && now - lastbeat > 3000) { heard = 0; dirty = 1; }
+      if (!heard && !restarted && now - t0 > 4000) { restarted = 1; sudo_ctl("restart", "vantage-gpio"); t0 = now; }   /* a service that has died is started again */
+      if (canexit && (mask >> pin[fcoin] & 1) && (mask >> pin[fstart] & 1)) { if (!combo) combo = now; else if (now - combo >= 700) break; }
+      else combo = 0;
+      if (now - lastbeat > 0 && (now - t0) / 5000 != (now - 20 - t0) / 5000) utime("gpio-testmode", NULL);   /* tells the service the test is still open */
+      if ((now - t0) / 500 != (now - 20 - t0) / 500) dirty = 1;       /* the hints change with time */
+      if (dirty) {
+         int pw = W - W / 25, ph = H - H / 25, px = (W - pw) / 2, py = (H - ph) / 2, g, k, p;
+         int top = py + text_h(F_BIG) * 3 / 2, ybot = py + ph - text_h(F_TINY) * 4;
+         int lw = pw * 60 / 100, cols = 3, cw = lw / cols, rh = (ybot - top) / 9;
+         int hx = px + pw * 66 / 100, pitch = (ybot - top) / 21, sz = pitch * 7 / 10, cxl = hx + pitch * 3, cxr = hx + pitch * 3 + sz * 4;
+         char fit[220];
+         begin_frame();
+         draw_main(cur_tab, cur_sel);
+         fill(0, 0, W, H, 0x000000, 170);
+         panel(px, py, pw, ph, 0x0c1226, 245);
+         frame_rect(px, py, pw, ph, 0x3a5bd8, 200, 2);
+         text_draw(F_BIG, "Input test", W / 2, py + text_h(F_BIG) / 3, 0xf6c445, 255, 1, 1);
+         for (i = 0; i < NGF; i++) down[i] = pin[i] >= 0 && (mask >> pin[i] & 1);
+         for (g = 0; g < cols; g++) {
+            int n = 0;
+            for (i = 0; i < NGF; i++) {
+               char t[64], t2[64];
+               int x, y;
+               if (gfn[i].grp != g) continue;
+               x = px + W / 80 + g * cw; y = top + n * rh; n++;
+               if (n > 9) break;
+               panel(x, y, cw * 93 / 100, rh * 9 / 10, down[i] ? gcol(g) : 0x1a2340, down[i] ? 255 : 200);
+               snprintf(t, sizeof t, "%s", gfn[i].name);
+               text_fit(F_TINY, t, cw * 93 / 100 - W / 60, t2, sizeof t2);
+               text_draw(F_TINY, t2, x + W / 120, y + (rh * 9 / 10 - text_h(F_TINY)) / 2, down[i] ? 0x000000 : (pin[i] >= 0 ? 0xe6edf3 : 0x6f7a98), 255, 0, 0);
+            }
+         }
+         panel(cxl - pitch * 3, top - pitch / 2, cxr - cxl + sz + pitch * 6, pitch * 21, 0x161b22, 255);   /* wide enough for "GPIO 17" */
+         for (p = 1; p <= 40; p++) {
+            int col = (p - 1) % 2, row = (p - 1) / 2, x = col ? cxr : cxl, y = top + row * pitch + pitch / 8, used = -1, closed = 0;
+            Uint32 c;
+            char lab[16];
+            if (pinbcm[p] >= 0) { for (k = 0; k < NGF; k++) if (pin[k] >= 0 && pinbcm[p] == pin[k]) used = k; closed = (mask >> pinbcm[p]) & 1; }
+            switch (pin_kind(p)) {
+            case PK_GND: c = 0x8a8f98; snprintf(lab, sizeof lab, "GND"); break;
+            case PK_PWR: c = 0xff5a5a; snprintf(lab, sizeof lab, "%s", (p == 2 || p == 4) ? "5V" : "3V3"); break;
+            case PK_ID:  c = 0xf0b429; snprintf(lab, sizeof lab, "ID"); break;
+            default: c = used >= 0 ? gcol(gfn[used].grp) : 0x4a4f58; snprintf(lab, sizeof lab, "GPIO %d", pinbcm[p]);   /* 0.4.7: "GPIO 17", so it is not mistaken for a header location number */
+            }
+            panel(x, y, sz, sz, closed ? 0xf6c445 : c, 255);
+            if (closed) frame_rect(x - 4, y - 4, sz + 8, sz + 8, used >= 0 ? 0xffffff : 0xf0b429, 255, 3);
+            text_draw(F_TINY, lab, col ? x + sz + W / 200 + 2 : x - W / 200 - 2, y + (sz - text_h(F_TINY)) / 2, closed ? 0xf6c445 : 0x8b949e, 255, col ? 0 : 2, 0);
+         }
+         /* what is closed right now, in words */
+         msg[0] = 0; pressed = 0;
+         for (k = 2; k <= 27 && pressed < 3; k++) {
+            int fn = -1;
+            if (!((mask >> k) & 1)) continue;
+            for (i = 0; i < NGF; i++) if (pin[i] == k) fn = i;
+            if (fn >= 0) snprintf(msg + strlen(msg), sizeof msg - strlen(msg), "%s%s GPIO%d location %d", pressed ? "  |  " : "", gfn[fn].name, k, bcm_pin(k));
+            else snprintf(msg + strlen(msg), sizeof msg - strlen(msg), "%sGPIO%d (location %d): no function", pressed ? "  |  " : "", k, bcm_pin(k));
+            pressed++;
+         }
+         if (!pressed) {
+            if (!heard && now - t0 > 4000) snprintf(msg, sizeof msg, "The GPIO service isn't answering. Check: journalctl -u vantage-gpio (run install.sh again if it isn't installed)");
+            else if (!heard) snprintf(msg, sizeof msg, "Starting the GPIO service...");
+            else if (!ever && now - t0 > 5000)
+               snprintf(msg, sizeof msg, "No switch seen yet. Watching %d locations: check the lead, a ground (GND) location, and that the location isn't 14 or 15 (serial console)", nlines);
+            else if (ever) snprintf(msg, sizeof msg, "Nothing closed now");
+            else snprintf(msg, sizeof msg, "Touch a test lead from a GND location to a GPIO location, or press a switch");
+         }
+         text_fit(F_TINY, msg, pw - W / 20, fit, sizeof fit);
+         text_draw(F_TINY, fit, W / 2, py + ph - text_h(F_TINY) * 3, pressed ? 0xf6c445 : (heard && ever ? 0x8890a8 : (heard || now - t0 < 4000 ? 0x8890a8 : 0xf0b429)), 255, 1, 0);
+         text_fit(F_TINY, canexit ? "To finish: Esc / joystick Start, or hold GPIO P1 Coin + P1 Start for 0.7 s" : "To finish: press Esc or the joystick Start button", pw - W / 20, fit, sizeof fit);
+         text_draw(F_TINY, fit, W / 2, py + ph - text_h(F_TINY) * 3 / 2, 0x8890a8, 200, 1, 0);
+         end_frame();
+         dirty = 0;
+         shown_mask = mask;
+      }
+      (void)shown_mask;
+      SDL_Delay(20);
+   }
+done:
+   unlink("gpio-testmode");
+   (void)lastbeat;
+}
+
+/* A 5 V wire on a GPIO location can destroy the Pi: ask every time before the pins are saved */
+static int gpio_save_confirmed(const int *pin)
+{
+   static const char *ok[2] = { "Yes, save", "Cancel" };
+   int r;
+   menu_note = "Check that nothing is connected to a 5V location";
+   menu_note_red = 1;
+   r = menu("Save the GPIO locations?", ok, 2, 1);
+   menu_note = NULL; menu_note_red = 0;
+   if (r != 0) return 0;
+   if (gpio_save(pin)) return 1;
+   say(1, "Couldn't save gpio.cfg (folder not writable?)");
+   return 0;
+}
+
+static void gpio_screen(void)
+{
+   int pin[NGF], sel = 0, picking = 0, cp = 1, dirty = 1, changed = 0, i, top = 0, tabs = 0, col = 0;
+   Uint32 tab_t = 0;
+   char msg[160] = "";
+   const int nrows = NGF + 5;           /* the shift key, the functions, then Profiles, Test wiring, Default pins, Save */
+   gpio_load(pin);
+   for (;;) {
+      int a;
+      if (gen_poll()) dirty = 1;
+      if (dl_poll()) dirty = 1;
+      if (dirty) {
+         int pw = W - W / 25, ph = H - H / 25, px = (W - pw) / 2, py = (H - ph) / 2;
+         int fi = F_SMALL, rowh, nvis, listx = px + pw / 40, listw = pw * 57 / 100, hx = px + pw * 60 / 100, hw = pw * 38 / 100;
+         int ytop = py + text_h(F_BIG) * 3 / 2, ybot = py + ph - text_h(F_TINY) * 3, pitch, p, y;
+         int usable = ybot - ytop;
+         rowh = text_h(fi) * 5 / 4;
+         if (rowh * 11 > usable) { fi = F_TINY; rowh = text_h(fi) * 5 / 4; }
+         nvis = usable / rowh; if (nvis > nrows) nvis = nrows;
+         if (sel < top) top = sel;
+         if (sel >= top + nvis) top = sel - nvis + 1;
+         begin_frame();
+         draw_main(cur_tab, cur_sel);
+         fill(0, 0, W, H, 0x000000, 170);
+         panel(px, py, pw, ph, 0x0c1226, 245);
+         frame_rect(px, py, pw, ph, 0x3a5bd8, 200, 2);
+         text_draw(F_BIG, "GPIO location setup", W / 2, py + text_h(F_BIG) / 3, 0xf6c445, 255, 1, 1);
+         if (changed) text_draw(F_TINY, "changes not saved", px + pw - W / 40, py + text_h(F_BIG) / 2, 0xf0b429, 255, 2, 0);
+         /* the list */
+         for (i = top; i < top + nvis; i++) {
+            char l[64], r[64];
+            int ry = ytop + (i - top) * rowh, f = i - 1, tx = ry + (rowh - text_h(fi)) / 2;
+            int pinx = listx + listw * 66 / 100, keyx = listx + listw - W / 80;
+            Uint32 c = (i >= 1 && i <= NGF) ? gcol(gfn[f].grp) : 0xf6c445;
+            if (i == sel) {
+               SDL_Rect rr = { listx, ry, listw, rowh };
+               SDL_SetTextureColorMod(bar_tex, 0x3a, 0x5b, 0xd8);
+               SDL_SetTextureAlphaMod(bar_tex, picking ? 120 : 220);
+               SDL_RenderCopy(ren, bar_tex, NULL, &rr);
+               fill(listx, ry, W / 220 + 2, rowh, 0xf6c445, 255);
+            }
+            if (i == 0) {
+               text_draw(fi, "Shift key", listx + W / 60, tx, i == sel ? 0xffffff : 0xf6c445, 255, 0, 0);
+               snprintf(r, sizeof r, "%s", g_shift >= 0 ? gfn[g_shift].name : "none");
+               text_draw(fi, r, keyx, tx, g_shift >= 0 ? 0xe6edf3 : 0x6f7a98, 255, 2, 0);
+            } else if (i <= NGF) {
+               int shown = i == sel && col == 1;
+               fill(listx + W / 60, ry + rowh / 4, rowh / 2, rowh / 2, c, 255);
+               text_draw(fi, gfn[f].name, listx + W / 60 + rowh, tx, i == sel ? 0xffffff : 0xb8c0d8, 255, 0, 0);
+               if (pin[f] >= 0) snprintf(r, sizeof r, "GPIO%d", pin[f]); else snprintf(r, sizeof r, "not used");
+               text_draw(fi, r, pinx, tx, pin[f] >= 0 ? 0xe6edf3 : 0x6f7a98, 255, 2, 0);
+               if (f == g_shift) { text_draw(fi, "shift key", keyx, tx, 0xf6c445, 255, 2, 0); }
+               else if (g_sk[f] > 0) text_draw(fi, sk_label[g_sk[f] - 1], keyx, tx, 0xf6c445, 255, 2, 0);
+               else text_draw(fi, g_shift >= 0 ? "same key" : "-", keyx, tx, 0x6f7a98, 255, 2, 0);
+               if (i == sel && !picking) {
+                  if (shown) frame_rect(pinx + W / 120, ry + 1, keyx + W / 160 - pinx - W / 120, rowh - 2, 0xf6c445, 255, 2);
+                  else frame_rect(listx + W / 60 + rowh, ry + 1, pinx + W / 160 - (listx + W / 60 + rowh), rowh - 2, 0xf6c445, 160, 1);
+               }
+            } else {
+               snprintf(l, sizeof l, "%s", i == NGF + 1 ? "Profiles..." : i == NGF + 2 ? "Input test" : i == NGF + 3 ? "Use the default locations" : "Save");
+               text_draw(fi, l, listx + W / 60, tx, i == sel ? 0xffffff : 0xf6c445, 255, 0, 0);
+            }
+         }
+         if (top > 0) text_draw(F_TINY, "^", listx + listw + W / 100, ytop, 0xf6c445, 220, 0, 0);
+         if (top + nvis < nrows) text_draw(F_TINY, "v", listx + listw + W / 100, ytop + nvis * rowh - text_h(F_TINY), 0xf6c445, 220, 0, 0);
+         /* the header: odd pins on the left, even on the right, pin 1 at the top left */
+         pitch = usable / 21;
+         {
+            int sz = pitch * 6 / 10, cxl = hx + hw / 2 - pitch * 7 / 10 - sz / 2, cxr = hx + hw / 2 + pitch * 7 / 10 - sz / 2;
+            int selpin = (!picking && sel >= 1 && sel <= NGF && pin[sel - 1] >= 0) ? bcm_pin(pin[sel - 1]) : 0;
+            panel(cxl - pitch / 2 - W / 80, ytop - pitch / 2, cxr - cxl + sz + pitch + W / 40, pitch * 21, 0x161b22, 255);
+            for (p = 1; p <= 40; p++) {
+               int col = (p - 1) % 2, row = (p - 1) / 2, x = col ? cxr : cxl;
+               Uint32 c; int used = -1, k;
+               char lab[32];
+               y = ytop + row * pitch + pitch / 8;
+               for (k = 0; k < NGF; k++) if (pin[k] >= 0 && pinbcm[p] == pin[k]) used = k;
+               switch (pin_kind(p)) {
+               case PK_GND: c = 0x8a8f98; snprintf(lab, sizeof lab, "GND"); break;
+               case PK_PWR: c = 0xff5a5a; snprintf(lab, sizeof lab, "%s", (p == 2 || p == 4) ? "5V" : "3V3"); break;
+               case PK_ID:  c = 0xf0b429; snprintf(lab, sizeof lab, "ID"); break;
+               case PK_AVOID: c = 0xf0b429; snprintf(lab, sizeof lab, "GPIO%d", pinbcm[p]); break;
+               default: c = used >= 0 ? gcol(gfn[used].grp) : 0x4a4f58; snprintf(lab, sizeof lab, "%s", used >= 0 ? gfn[used].name : "");
+                        if (used < 0) snprintf(lab, sizeof lab, "GPIO%d", pinbcm[p]);
+               }
+               if (p == 1) frame_rect(x - 2, y - 2, sz + 4, sz + 4, 0xffffff, 255, 1);
+               panel(x, y, sz, sz, c, 255);
+               text_draw(F_TINY, lab, col ? x + sz + W / 200 + 2 : x - W / 200 - 2, y + (sz - text_h(F_TINY)) / 2,
+                         used >= 0 ? c : 0x8b949e, 255, col ? 0 : 2, 0);
+               if (p == selpin) frame_rect(x - 4, y - 4, sz + 8, sz + 8, 0xffffff, 255, 2);
+               if (picking && p == cp) frame_rect(x - 5, y - 5, sz + 10, sz + 10, 0xf6c445, 255, 3);
+            }
+         }
+         /* the line under the list and the keys */
+         {
+            char fit[200];
+            if (picking) {
+               int k = pin_kind(cp), b = pinbcm[cp], u = -1, j;
+               for (j = 0; j < NGF; j++) if (pin[j] >= 0 && pin[j] == b) u = j;
+               if (k == PK_GND) snprintf(msg, sizeof msg, "Location %d is a ground location - not for a switch signal", cp);
+               else if (k == PK_PWR) snprintf(msg, sizeof msg, "Location %d is power - never connect a switch signal here", cp);
+               else if (k == PK_ID) snprintf(msg, sizeof msg, "Location %d is reserved for the Pi's ID chip", cp);
+               else if (k == PK_AVOID) snprintf(msg, sizeof msg, "Location %d (GPIO%d) is best avoided: serial console or fixed pull-up", cp, b);
+               else if (u >= 0 && u != sel - 1) snprintf(msg, sizeof msg, "Location %d (GPIO%d) is already %s", cp, b, gfn[u].name);
+               else snprintf(msg, sizeof msg, "Location %d (GPIO%d) is free: B1 uses it for %s", cp, b, gfn[sel - 1].name);
+            }
+            if (*msg) { text_fit(F_TINY, msg, pw - W / 20, fit, sizeof fit); text_draw(F_TINY, fit, W / 2, ybot + text_h(F_TINY) / 8, 0xf6c445, 255, 1, 0); }
+            text_fit(F_TINY, picking ? "Arrows: move on the header     B1: use this location     B2: cancel"
+                                     : sel >= 1 && sel <= NGF ? (col ? "B1: shifted key     Left: back to the location     B2: back"
+                                                              : "B1: location     Right: shifted key     Left: not used     B2: back")
+                                              : "Up/Down: choose     B1: select     B2 / Esc: back",
+                     pw - W / 20, fit, sizeof fit);
+            text_draw(F_TINY, fit, W / 2, py + ph - text_h(F_TINY) * 3 / 2, 0x8890a8, 220, 1, 0);
+         }
+         end_frame();
+         dirty = 0;
+      }
+      a = wait_action();
+      if (!running) return;
+      if (web_hot) {                      /* Shift+W: the hidden setup page on the network */
+         web_hot = 0;
+         remote_screen();
+         gpio_load(pin); changed = 0; picking = 0; msg[0] = 0; dirty = 1;
+         continue;
+      }
+      if (a == A_NONE) { SDL_Delay(15); continue; }
+      dirty = 1;
+      if (a == A_TAB) {                   /* Start three times quickly: same as Shift+W, for a pad with no keyboard */
+         Uint32 now = SDL_GetTicks();
+         tabs = (now - tab_t < 1500) ? tabs + 1 : 1; tab_t = now;
+         if (tabs >= 3) { tabs = 0; web_hot = 1; }
+         continue;
+      }
+      tabs = 0;
+      if (picking) {
+         int row = (cp - 1) / 2, col = (cp - 1) % 2;
+         if (a == A_UP) row = (row + 19) % 20;
+         else if (a == A_DOWN) row = (row + 1) % 20;
+         else if (a == A_LEFT || a == A_RIGHT) col ^= 1;
+         else if (a == A_OPT || a == A_BACK || a == A_MENU) { picking = 0; msg[0] = 0; continue; }
+         else if (a == A_OK) {
+            int k = pin_kind(cp), b = pinbcm[cp], u = -1, j;
+            for (j = 0; j < NGF; j++) if (pin[j] == b) u = j;
+            if (k != PK_OK) { snprintf(msg, sizeof msg, "That location can't be used for a switch - choose another"); continue; }
+            if (u >= 0 && u != sel - 1) { snprintf(msg, sizeof msg, "Already used by %s - set that one to 'not used' first", gfn[u].name); continue; }
+            pin[sel - 1] = b; changed = 1; picking = 0; msg[0] = 0;
+            continue;
+         }
+         cp = row * 2 + col + 1;
+         continue;
+      }
+      msg[0] = 0;
+      if (a == A_UP) sel = (sel + nrows - 1) % nrows;
+      else if (a == A_DOWN) sel = (sel + 1) % nrows;
+      else if (a == A_RIGHT && sel >= 1 && sel <= NGF) col = 1;
+      else if (a == A_LEFT && sel >= 1 && sel <= NGF) { if (col) col = 0; else if (pin[sel - 1] >= 0) { pin[sel - 1] = -1; changed = 1; } }
+      else if (a == A_OK) {
+         if (sel == 0) {                  /* which switch is the shift key */
+            const char *items[NGF + 1];
+            int r;
+            items[0] = "None (no shift key)";
+            for (i = 0; i < NGF; i++) items[i + 1] = gfn[i].name;
+            menu_note = "Hold this switch and press another to send its shifted key. Alone, it sends its own key when let go.";
+            r = menu("Shift key", items, NGF + 1, g_shift + 1);
+            menu_note = NULL;
+            if (r >= 0 && r - 1 != g_shift) { g_shift = r - 1; changed = 1; }
+         }
+         else if (sel <= NGF && col == 1) {      /* the shifted key for this switch */
+            const char *items[NSK + 1];
+            char t[64];
+            int r;
+            if (g_shift < 0) { snprintf(msg, sizeof msg, "Choose a shift key first (the top row)"); continue; }
+            if (sel - 1 == g_shift) { snprintf(msg, sizeof msg, "%s is the shift key itself", gfn[g_shift].name); continue; }
+            items[0] = "None (sends nothing while shifted)";
+            for (i = 0; i < NSK; i++) items[i + 1] = sk_label[i];
+            snprintf(t, sizeof t, "%s with %s held", gfn[sel - 1].name, gfn[g_shift].name);
+            menu_note = "The key it sends while the shift switch is held";
+            r = menu(t, items, NSK + 1, g_sk[sel - 1]);
+            menu_note = NULL;
+            if (r >= 0 && r != g_sk[sel - 1]) { g_sk[sel - 1] = r; changed = 1; }
+         }
+         else if (sel <= NGF) { picking = 1; cp = pin[sel - 1] >= 0 && bcm_pin(pin[sel - 1]) ? bcm_pin(pin[sel - 1]) : (sel < 10 ? 12 : 11); }
+         else if (sel == NGF + 1) { if (profiles_screen(pin)) changed = 1; }
+         else if (sel == NGF + 3) { for (i = 0; i < NGF; i++) { pin[i] = gdef[i]; g_sk[i] = 0; } g_shift = -1; changed = 1; say(0, "Default locations loaded - choose Save to keep them"); }
+         else if (sel == NGF + 4) {
+            if (gpio_save_confirmed(pin)) { changed = 0; say(0, gpio_enabled() ? "Saved - the GPIO controls restarted" : "Saved. Turn on System > Player controls: GPIO to use it"); }
+            else dirty = 1;
+         } else if (sel == NGF + 2) {
+            if (!exists("vantage-gpio")) { say(1, "The GPIO program isn't installed - run install.sh again"); continue; }
+            gpio_test_screen(pin);
+            dirty = 1;
+         }
+      } else if (a == A_OPT || a == A_BACK || a == A_MENU) {
+         if (changed) {
+            static const char *sv[3] = { "Save and leave", "Leave without saving", "Keep editing" };
+            int r = menu("Save the location changes?", sv, 3, 0);
+            if (r == 0) { if (!gpio_save_confirmed(pin)) continue; return; }
+            if (r == 1) return;
+            continue;
+         }
+         return;
+      }
+   }
+}
+
+/* ---- 0.4.2: hide System menu items you don't use.  Left on an item (after a confirmation) hides it; hold Up and press B1
+        for the list of every item, shown or hidden, to switch them back on.  Kept in menu-hidden.cfg, so a trimmed menu
+        is the menu from then on. ---- */
+#define HID_MAX 40
+static char hid_list[HID_MAX][24];
+static int hid_n, hid_loaded;
+static void hid_load(void)
+{
+   FILE *f;
+   char line[80];
+   if (hid_loaded) return;
+   hid_loaded = 1; hid_n = 0;
+   if (!(f = fopen("menu-hidden.cfg", "r"))) return;
+   while (fgets(line, sizeof line, f) && hid_n < HID_MAX) {
+      char id[24];
+      if (sscanf(line, " system.%23[a-z0-9]", id) == 1) snprintf(hid_list[hid_n++], 24, "%s", id);
+   }
+   fclose(f);
+}
+static int hid_is(const char *id) { int i; hid_load(); for (i = 0; i < hid_n; i++) if (!strcmp(hid_list[i], id)) return 1; return 0; }
+static void hid_save(void)
+{
+   FILE *f = fopen("menu-hidden.cfg", "w");
+   int i;
+   if (!f) { say(1, "Couldn't save the menu choices (folder not writable?)"); return; }
+   fputs("# System menu items hidden from the menu (System menu: Left hides one; hold Up + B1 to show them again)\n", f);
+   for (i = 0; i < hid_n; i++) fprintf(f, "system.%s\n", hid_list[i]);
+   fclose(f);
+}
+static void hid_set(const char *id, int hide)
+{
+   int i;
+   hid_load();
+   for (i = 0; i < hid_n; i++) if (!strcmp(hid_list[i], id)) { memmove(hid_list[i], hid_list[i + 1], (size_t)(hid_n - i - 1) * 24); hid_n--; break; }
+   if (hide && hid_n < HID_MAX) snprintf(hid_list[hid_n++], 24, "%s", id);
+   hid_save();
+}
+static void hid_confirm(const char *id, const char *name)
+{
+   static const char *yn[2] = { "Yes, hide it", "No, keep it" };
+   char t[120];
+   snprintf(t, sizeof t, "%s.  Show it again: hold Up + B1", name);
+   menu_note = t;
+   if (menu("Hide this menu item?", yn, 2, 1) == 0) { hid_set(id, 1); say(0, "Hidden. To show it again: hold Up and press B1 in the System menu"); }
+   menu_note = NULL;
+}
+static void hid_manage(const char **ids, const char **names, int n)
+{
+   static char lab[32][96];
+   const char *it[34];
+   int sel = 0, i, r;
+   for (;;) {
+      it[0] = "Show all items again"; it[1] = "Back";
+      for (i = 0; i < n && i < 32; i++) { snprintf(lab[i], sizeof lab[i], "%s   %s", i == 0 || !hid_is(ids[i]) ? "Shown " : "Hidden", names[i]); it[i + 2] = lab[i]; }
+      menu_note = "B1 turns an item on or off. Your choices are kept.";
+      r = menu("System menu items", it, n + 2, sel);
+      menu_note = NULL;
+      if (r < 0 || r == 1) return;
+      sel = r;
+      if (r == 0) { hid_n = 0; hid_save(); sel = 0; continue; }
+      if (r == 2) { say(0, "Return to games always stays"); continue; }
+      hid_set(ids[r - 2], !hid_is(ids[r - 2]));
+   }
+}
+
+/* ---- 0.4.2: back up and restore your settings (vantage-backup.sh does the work, so install.sh uses the same code) ---- */
+static int run_backup_script(const char *a1, const char *a2, const char *a3)
+{
+   pid_t pid = fork();
+   int st = 0, t = 0;
+   if (pid < 0) return -1;
+   if (pid == 0) {
+      int fd = open("/dev/null", O_WRONLY);
+      if (fd >= 0) { dup2(fd, 1); dup2(fd, 2); }
+      execl("/bin/sh", "sh", "vantage-backup.sh", a1, a2, a3, (char *)NULL);
+      _exit(127);
+   }
+   for (;;) {                       /* keep the screen alive while it works */
+      SDL_Event e;
+      pid_t r = waitpid(pid, &st, WNOHANG);
+      if (r == pid) break;
+      if (r < 0) return -1;
+      while (SDL_PollEvent(&e)) if (e.type == SDL_QUIT) { running = 0; }
+      if (t % 10 == 0) {
+         int pw = W * 3 / 5, ph = H / 4, px = (W - pw) / 2, py = (H - ph) / 2;
+         begin_frame();
+         draw_main(cur_tab, cur_sel);
+         fill(0, 0, W, H, 0x000000, 170);
+         panel(px, py, pw, ph, 0x0c1226, 245);
+         frame_rect(px, py, pw, ph, 0x3a5bd8, 200, 2);
+         text_draw(F_MED, "Working...", W / 2, py + ph / 2, 0xf6c445, 255, 1, 1);
+         end_frame();
+      }
+      t++;
+      SDL_Delay(50);
+   }
+   return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+}
+
+static void result_box(const char *title, const char *fmt, ...)
+{
+   static const char *ok[1] = { "OK" };
+   char m[260];
+   va_list ap;
+   va_start(ap, fmt); vsnprintf(m, sizeof m, fmt, ap); va_end(ap);
+   menu_note = m;
+   menu(title, ok, 1, 0);
+   menu_note = NULL;
+}
+
+/* places a backup can go or come from: the backups folder, and any USB stick mounted under /media or /mnt */
+static int backup_places(char dirs[][200], char names[][64], int max, int need_writable)
+{
+   static const char *pats[] = { "/media/*/*", "/media/*", "/mnt/*", NULL };
+   int n = 0, i, k;
+   snprintf(dirs[n], 200, "backups"); snprintf(names[n], 64, "This Pi (the backups folder)"); n++;
+   for (k = 0; pats[k]; k++) {
+      glob_t g;
+      if (glob(pats[k], 0, NULL, &g) != 0) continue;
+      for (i = 0; i < (int)g.gl_pathc && n < max; i++) {
+         struct stat st, ps;
+         char par[200];
+         int dup = 0, j;
+         if (stat(g.gl_pathv[i], &st) != 0 || !S_ISDIR(st.st_mode)) continue;
+         snprintf(par, sizeof par, "%.*s", (int)(strrchr(g.gl_pathv[i], '/') - g.gl_pathv[i]), g.gl_pathv[i]);
+         if (stat(par, &ps) != 0 || ps.st_dev == st.st_dev) continue;       /* only a mounted drive, not an ordinary folder */
+         if (need_writable && access(g.gl_pathv[i], W_OK) != 0) continue;
+         if (strlen(g.gl_pathv[i]) > 190) continue;
+         for (j = 0; j < n; j++) if (!strcmp(dirs[j], g.gl_pathv[i])) dup = 1;
+         if (dup) continue;
+         snprintf(dirs[n], 200, "%s", g.gl_pathv[i]);
+         snprintf(names[n], 64, "USB / drive: %s", strrchr(g.gl_pathv[i], '/') + 1);
+         n++;
+      }
+      globfree(&g);
+   }
+   return n;
+}
+
+static void backup_menu(void)
+{
+   static char dirs[12][200], names[12][64];
+   int sel = 0;
+   for (;;) {
+      static const char *items[4] = { "Back up settings", "Back up settings and ROMs", "Restore settings", "Back" };
+      int r;
+      menu_note = "Keymaps, GPIO profiles, pad setups, high scores, menu and emulator settings";
+      r = menu("Back up / restore", items, 4, sel);
+      menu_note = NULL;
+      if (r < 0 || r == 3 || !running) return;
+      sel = r;
+      if (r == 0 || r == 1) {
+         const char *pl[12];
+         char file[300];
+         int n = backup_places(dirs, names, 12, 1), k = 0, i, rc;
+         time_t tt = time(NULL);
+         struct tm *tmv = localtime(&tt);
+         if (n > 1) {
+            for (i = 0; i < n; i++) pl[i] = names[i];
+            k = menu("Save the backup where?", pl, n, n > 1 ? 1 : 0);
+            if (k < 0 || !running) continue;
+         }
+         mkdir(dirs[k], 0755);
+         snprintf(file, sizeof file, "%s/vantage-backup-%04d%02d%02d-%02d%02d%s.tar.gz", dirs[k], tmv->tm_year + 1900, tmv->tm_mon + 1, tmv->tm_mday,
+                  tmv->tm_hour, tmv->tm_min, r == 1 ? "-roms" : "");
+         rc = run_backup_script("backup", file, r == 1 ? "--roms" : "");
+         if (rc == 0) result_box("Backed up", "Saved as %s", file);
+         else result_box("Backup failed", "Couldn't write %s (%s)", file, rc == 3 ? "nothing to back up yet" : "is the drive full or read-only?");
+      } else {
+         static char files[40][300], lab[40][110];
+         const char *fl[40];
+         int nf = 0, n = backup_places(dirs, names, 12, 0), i, k, rc;
+         for (i = 0; i < n && nf < 40; i++) {
+            glob_t g;
+            char pat[260];
+            snprintf(pat, sizeof pat, "%s/vantage-backup-*.tar.gz", dirs[i]);
+            if (glob(pat, 0, NULL, &g) != 0) continue;
+            for (k = (int)g.gl_pathc - 1; k >= 0 && nf < 40; k--) {     /* newest first within a place */
+               snprintf(files[nf], 300, "%s", g.gl_pathv[k]);
+               snprintf(lab[nf], 110, "%s: %s", i ? "USB" : "Pi", strrchr(g.gl_pathv[k], '/') + 15);
+               fl[nf] = lab[nf]; nf++;
+            }
+            globfree(&g);
+         }
+         if (!nf) { result_box("Restore settings", "No backups found in the backups folder or on a USB drive"); continue; }
+         menu_note = "Pick the backup to put back";
+         k = menu("Restore which backup?", fl, nf, 0);
+         menu_note = NULL;
+         if (k < 0 || !running) continue;
+         {
+            static const char *yn[2] = { "Yes, restore it", "No, keep what I have" };
+            char t[80];
+            snprintf(t, sizeof t, "Restore %s?", strrchr(files[k], '/') + 1);
+            menu_note = "Replaces your settings, keymaps and high scores with the ones in the backup. The current ones are saved first.";
+            r = menu(t, yn, 2, 1);
+            menu_note = NULL;
+            if (r != 0) continue;
+         }
+         rc = run_backup_script("restore", files[k], "");
+         if (rc == 0) {
+            if (gpio_enabled()) sudo_ctl("restart", "vantage-gpio");
+            result_box("Restored", "Done. Restart the menu (or reboot) to use the restored settings");
+         } else result_box("Restore failed", "That file couldn't be restored - nothing was changed");
+      }
+   }
+}
+
+/* 0.4.6: Wi-Fi on/off and raspi-config from the System menu */
+static const char *rfkill_prog(void)   /* /usr/sbin isn't in a normal user's PATH, so look in the usual places */
+{
+   static const char *p[] = { "/usr/sbin/rfkill", "/sbin/rfkill", "/usr/bin/rfkill" };
+   unsigned i;
+   for (i = 0; i < sizeof p / sizeof p[0]; i++) if (access(p[i], X_OK) == 0) return p[i];
+   return NULL;
+}
+
+static int wifi_state(void)          /* 1 on, 0 off (blocked), -1 no Wi-Fi found; read from /sys, no program needed */
+{
+   glob_t g;
+   size_t i;
+   int found = 0, blocked = 0;
+   if (glob("/sys/class/rfkill/rfkill*", 0, NULL, &g) != 0) return -1;
+   for (i = 0; i < g.gl_pathc; i++) {
+      char p[300], ty[32] = "";
+      FILE *f;
+      snprintf(p, sizeof p, "%s/type", g.gl_pathv[i]);
+      if (!(f = fopen(p, "r"))) continue;
+      if (!fgets(ty, sizeof ty, f)) ty[0] = 0;
+      fclose(f);
+      if (strncmp(ty, "wlan", 4) != 0) continue;
+      found = 1;
+      snprintf(p, sizeof p, "%s/soft", g.gl_pathv[i]);
+      if ((f = fopen(p, "r"))) { int v = 0; if (fscanf(f, "%d", &v) == 1 && v) blocked = 1; fclose(f); }
+      snprintf(p, sizeof p, "%s/hard", g.gl_pathv[i]);
+      if ((f = fopen(p, "r"))) { int v = 0; if (fscanf(f, "%d", &v) == 1 && v) blocked = 1; fclose(f); }
+   }
+   globfree(&g);
+   return found ? !blocked : -1;
+}
+
+static void wifi_toggle(void)
+{
+   static const char *yn[2] = { "No, leave Wi-Fi on", "Yes, turn Wi-Fi off" };
+   int st = wifi_state();
+   const char *rk = rfkill_prog();
+   char c[160];
+   if (st < 0) { say(1, "No Wi-Fi found on this Pi"); return; }
+   if (!rk) { say(1, "The rfkill program is missing - install it with: sudo apt install rfkill"); return; }
+   if (st == 1) {
+      menu_note = "Remote access, and screenshot downloads need Wi-Fi. A network cable keeps working.";
+      if (menu("Turn Wi-Fi off?", yn, 2, 0) != 1) { menu_note = NULL; return; }
+      menu_note = NULL;
+      mlog("Wi-Fi turned off from the System menu");
+      if ((snprintf(c, sizeof c, "sudo -n %s block wifi >/dev/null 2>&1", rk), system(c)) != 0) { say(1, "Couldn't turn Wi-Fi off - run install.sh again to allow it"); return; }
+   } else {
+      mlog("Wi-Fi turned on from the System menu");
+      if ((snprintf(c, sizeof c, "sudo -n %s unblock wifi >/dev/null 2>&1", rk), system(c)) != 0) { say(1, "Couldn't turn Wi-Fi on - run install.sh again to allow it"); return; }
+   }
+   SDL_Delay(500);
+   say(0, wifi_state() == 1 ? "Wi-Fi is on (it can take a few seconds to reconnect)" : "Wi-Fi is off");
+}
+
+/* 0.4.6: raspi-config on a pseudo terminal, so the pad can drive it.
+   Keys on the real keyboard go straight through; the pad (via the menu's own
+   button handling) sends Up / Down / Left / Right, Enter, Esc and Tab. */
+extern int posix_openpt(int);   /* declared here: the build's feature macros hide them */
+extern int grantpt(int);
+extern int unlockpt(int);
+extern char *ptsname(int);
+
+static int raspi_bridge(void)
+{
+   int master, tfd = -1, status = 0, done = 0, restore = 0;
+   struct termios saved, raw;
+   struct winsize ws;
+   pid_t pid;
+   char *sl;
+   if ((master = posix_openpt(O_RDWR | O_NOCTTY)) < 0) return -1;
+   if (grantpt(master) < 0 || unlockpt(master) < 0 || !(sl = ptsname(master))) { close(master); return -1; }
+   tfd = open("/dev/tty", O_RDWR | O_NOCTTY);
+   if (tfd < 0) tfd = open("/dev/tty1", O_RDWR | O_NOCTTY);
+   if (tfd < 0) { close(master); return -1; }
+   if (ioctl(tfd, TIOCGWINSZ, &ws) == 0 && ws.ws_row) ioctl(master, TIOCSWINSZ, &ws);
+   pid = fork();
+   if (pid < 0) { close(master); close(tfd); return -1; }
+   if (pid == 0) {
+      int sfd;
+      setsid();
+      sfd = open(sl, O_RDWR);
+      if (sfd < 0) _exit(126);
+      ioctl(sfd, TIOCSCTTY, 0);
+      dup2(sfd, 0); dup2(sfd, 1); dup2(sfd, 2);
+      if (sfd > 2) close(sfd);
+      close(master); close(tfd);
+      execl("/bin/sh", "sh", "-c", "sudo -n raspi-config", (char *)NULL);
+      _exit(127);
+   }
+   if (tcgetattr(tfd, &saved) == 0) { raw = saved; cfmakeraw(&raw); tcsetattr(tfd, TCSANOW, &raw); restore = 1; }
+   if (SDL_Init(SDL_INIT_JOYSTICK | SDL_INIT_EVENTS) < 0) mlog("raspi-config: no pad input (%s)", SDL_GetError());
+   else SDL_JoystickEventState(SDL_ENABLE);
+   njoys = 0;
+   while (!done) {
+      struct pollfd pf[2];
+      char buf[512];
+      int a;
+      pf[0].fd = tfd; pf[0].events = POLLIN;
+      pf[1].fd = master; pf[1].events = POLLIN;
+      if (poll(pf, 2, 25) > 0) {
+         if (pf[0].revents & POLLIN) { ssize_t n = read(tfd, buf, sizeof buf); if (n > 0 && write(master, buf, (size_t)n) < 0) {} }
+         if (pf[1].revents & POLLIN) {
+            ssize_t n = read(master, buf, sizeof buf), w = 0;
+            if (n > 0) { while (w < n) { ssize_t k = write(tfd, buf + w, (size_t)(n - w)); if (k <= 0) break; w += k; } }
+            else if (n <= 0) done = 1;
+         } else if (pf[1].revents & (POLLHUP | POLLERR)) done = 1;
+      }
+      if (SDL_WasInit(SDL_INIT_JOYSTICK)) {
+         cap_pending = 0; cap_undo = 0;
+         a = wait_action();
+         cap_pending = 0; cap_undo = 0;
+         {
+            const char *k = a == A_UP ? "\033[A" : a == A_DOWN ? "\033[B" : a == A_RIGHT ? "\033[C" : a == A_LEFT ? "\033[D" :
+                            a == A_OK ? "\r" : (a == A_OPT || a == A_BACK) ? "\033" : a == A_TAB ? "\t" : NULL;
+            if (k && write(master, k, strlen(k)) < 0) {}
+         }
+      }
+      if (quit_sig) kill(pid, SIGTERM);
+      if (waitpid(pid, &status, WNOHANG) == pid) { pid = 0; done = 1; }
+   }
+   if (pid > 0) { kill(pid, SIGHUP); while (waitpid(pid, &status, 0) < 0 && errno == EINTR) ; }
+   {  /* what raspi-config wrote just before it ended still goes to the screen */
+      char buf[512];
+      ssize_t n;
+      fcntl(master, F_SETFL, fcntl(master, F_GETFL) | O_NONBLOCK);
+      while ((n = read(master, buf, sizeof buf)) > 0) if (write(tfd, buf, (size_t)n) < 0) break;
+   }
+   {  int i; for (i = 0; i < njoys; i++) SDL_JoystickClose(joys[i]); njoys = 0; }
+   SDL_Quit();
+   if (restore) { tcflush(tfd, TCIFLUSH); tcsetattr(tfd, TCSANOW, &saved); }
+   close(master); close(tfd);
+   return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
+}
+
+static void raspi_config_run(void)
+{
+   static const char *yn[2] = { "No, back to the menu", "Yes, open raspi-config" };
+   int rc;
+   if (access("/usr/bin/raspi-config", X_OK) != 0) { say(1, "raspi-config isn't installed on this system"); return; }
+   menu_note = "Pad: Up/Down/Left/Right move, B1 = Enter, B2 or Coin = Esc, Start = Tab. Typing needs a keyboard.";
+   if (menu("Open raspi-config?", yn, 2, 0) != 1) { menu_note = NULL; return; }
+   menu_note = NULL;
+   gen_qn = 0; gen_stop(); dl_stop();
+   save_cfg();
+   mlog("raspi-config opened from the System menu");
+   video_close();
+   con_show();                           /* the console is needed for the text menus */
+   rc = raspi_bridge();
+   if (rc != 0) mlog("raspi-config ended with code %d (is it allowed in sudoers? run install.sh again)", rc);
+   if (set_hidelaunch) con_hide();
+   if (con_hidden && con_saved_ok) tcflush(con_fd, TCIFLUSH);
+   if (!video_open()) {
+      char why[sizeof exit_why];
+      snprintf(why, sizeof why, "%s", exit_why);
+      exit_why[0] = 0;
+      set_exit_why(1, "couldn't get the screen back after raspi-config - %s", why);
+      exit(1);
+   }
+   hk_down = 0;
+}
+
+/* ---- 0.4.6.10: USB sticks.  A stick that is still mounted when it is pulled gets a "not properly unmounted" warning
+        (and can lose data), and nothing mounts one for you on the console, so the usual case is a stick mounted by hand
+        before the menu starts.  At start, and from System > Eject USB stick, every USB stick mounted under /media, /mnt or
+        /run/media is synced and unmounted, and the menu says when it is safe to unplug.  A stick holding files the menu
+        itself uses (the ROM folder, this folder, ...) is left alone, and a busy one is never force-unmounted. ---- */
+#define USB_MAX 8
+typedef struct { char dev[64], mnt[300]; int inuse; } UsbMount;
+
+static void mnt_unescape(char *s)              /* /proc/mounts writes a space as \040 */
+{
+   char *r = s, *w = s;
+   while (*r) {
+      if (r[0] == '\\' && r[1] >= '0' && r[1] <= '7' && r[2] >= '0' && r[2] <= '7' && r[3] >= '0' && r[3] <= '7') {
+         *w++ = (char)((r[1] - '0') * 64 + (r[2] - '0') * 8 + (r[3] - '0')); r += 4;
+      } else *w++ = *r++;
+   }
+   *w = 0;
+}
+
+static int dev_is_usb(const char *dev)
+{
+   char p[200], rp[PATH_MAX];
+   const char *base = strrchr(dev, '/');
+   if (getenv("VANTAGE_MOUNTS_FILE")) return !strncmp(dev, "/dev/sd", 7);       /* test hook */
+   if (!base || strncmp(dev, "/dev/", 5)) return 0;
+   snprintf(p, sizeof p, "/sys/class/block/%s", base + 1);
+   if (!realpath(p, rp)) return 0;
+   return strstr(rp, "/usb") != NULL;           /* its place in the device tree is below a USB port */
+}
+
+static int path_under(const char *path, const char *mnt)
+{
+   size_t l = strlen(mnt);
+   return !strncmp(path, mnt, l) && (path[l] == '/' || path[l] == 0);
+}
+
+static int usb_in_use(const char *mnt)         /* does the menu keep its own files on this mount? */
+{
+   static const char *dirs[] = { ".", "roms", "sounds", "snaps", "capture", "hi", "logs", "backups", "snapshot", "dips", "precalc",
+                                 "keys", "io", "nvram", "sta", NULL };
+   char rp[PATH_MAX], v[300];
+   int i;
+   for (i = 0; dirs[i]; i++) if (realpath(dirs[i], rp) && path_under(rp, mnt)) return 1;
+   if (vcfg_get("rompath", v, sizeof v) && realpath(v, rp) && path_under(rp, mnt)) return 1;
+   if (vcfg_get("samples", v, sizeof v) && realpath(v, rp) && path_under(rp, mnt)) return 1;
+   { ssize_t n = readlink("/proc/self/exe", rp, sizeof rp - 1); if (n > 0) { rp[n] = 0; if (path_under(rp, mnt)) return 1; } }
+   return 0;
+}
+
+static int usb_list(UsbMount *o, int max)
+{
+   const char *mf = getenv("VANTAGE_MOUNTS_FILE");
+   FILE *f = fopen(mf ? mf : "/proc/self/mounts", "r");
+   char line[800];
+   int n = 0;
+   if (!f) return 0;
+   while (n < max && fgets(line, sizeof line, f)) {
+      char dev[64], mnt[300];
+      if (sscanf(line, "%63s %299s", dev, mnt) != 2) continue;
+      mnt_unescape(mnt);
+      if (strncmp(mnt, "/media/", 7) && strncmp(mnt, "/mnt/", 5) && strncmp(mnt, "/run/media/", 11)) continue;   /* never the system's own */
+      if (!dev_is_usb(dev)) continue;
+      snprintf(o[n].dev, sizeof o[n].dev, "%s", dev);
+      snprintf(o[n].mnt, sizeof o[n].mnt, "%s", mnt);
+      o[n].inuse = usb_in_use(mnt);
+      n++;
+   }
+   fclose(f);
+   return n;
+}
+
+/* unmount one mount point; returns umount's exit code (0 = done), err gets what it said */
+static int usb_umount_one(const char *mnt, char *err, size_t en)
+{
+   static const char *cands[] = { "/usr/bin/umount", "/bin/umount", "/usr/sbin/umount", "/sbin/umount", NULL };
+   const char *up = "/usr/bin/umount", *tst = getenv("VANTAGE_UMOUNT_CMD");
+   int pfd[2], st = 0, i;
+   pid_t pid;
+   size_t got = 0;
+   err[0] = 0;
+   for (i = 0; cands[i]; i++) if (access(cands[i], X_OK) == 0) { up = cands[i]; break; }
+   if (pipe(pfd) < 0) return -1;
+   pid = fork();
+   if (pid < 0) { close(pfd[0]); close(pfd[1]); return -1; }
+   if (pid == 0) {
+      dup2(pfd[1], 1); dup2(pfd[1], 2);
+      close(pfd[0]); close(pfd[1]);
+      if (tst) execl(tst, tst, mnt, (char *)NULL);
+      else if (geteuid() == 0) execl(up, up, mnt, (char *)NULL);
+      else execl("/usr/bin/sudo", "sudo", "-n", up, mnt, (char *)NULL);
+      _exit(127);
+   }
+   close(pfd[1]);
+   for (;;) {
+      char b[200];
+      ssize_t r = read(pfd[0], b, sizeof b);
+      if (r <= 0) break;
+      if (got + (size_t)r < en) { memcpy(err + got, b, (size_t)r); got += (size_t)r; }
+   }
+   err[got < en ? got : en - 1] = 0;
+   for (i = 0; err[i]; i++) if (err[i] == '\n') err[i] = ' ';
+   close(pfd[0]);
+   while (waitpid(pid, &st, 0) < 0 && errno == EINTR) ;
+   return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+}
+
+/* sync and unmount every USB stick; returns how many were mounted; msg is a sentence for the screen, *bad is set
+   when a stick is still mounted and must not be pulled */
+static int usb_eject_all(char *msg, size_t mn, int *bad)
+{
+   UsbMount m[USB_MAX];
+   int n = usb_list(m, USB_MAX), i, ok = 0, left = 0, used = 0;
+   *bad = 0; msg[0] = 0;
+   if (!n) { snprintf(msg, mn, "No USB stick is mounted"); return 0; }
+   sync();
+   for (i = 0; i < n; i++) {
+      char err[240];
+      int rc;
+      if (m[i].inuse) { used++; mlog("USB %s (%s): left mounted, the menu uses files on it", m[i].dev, m[i].mnt); continue; }
+      rc = usb_umount_one(m[i].mnt, err, sizeof err);
+      if (rc == 0) { ok++; mlog("USB %s (%s): unmounted, safe to unplug", m[i].dev, m[i].mnt); }
+      else { left++; mlog("USB %s (%s): NOT unmounted (exit %d: %s)", m[i].dev, m[i].mnt, rc, err[0] ? err : "no message"); }
+   }
+   if (left) { *bad = 1; snprintf(msg, mn, "Couldn't unmount the USB stick - don't unplug it yet (see logs/vantage-menu.log)"); }
+   else if (used && ok) { *bad = 1; snprintf(msg, mn, "USB stick unmounted, but another holds files the menu uses - leave that one plugged in"); }
+   else if (used) { *bad = 1; snprintf(msg, mn, "This USB stick holds files the menu uses - leave it plugged in"); }
+   else snprintf(msg, mn, ok > 1 ? "USB sticks unmounted - safe to unplug" : "USB stick unmounted - safe to unplug");
+   return n;
+}
+
 static void system_menu(void)
 {
    static const char *modes[4] = { "off", "make from the game", "download", "download, else make" };
-   static const char *styles[3] = { "slideshow of screenshots", "dim the menu", "blank screen" };
+   static const char *styles[4] = { "slideshow of screenshots", "dim the menu", "blank screen", "display off (sleep)" };
    static const int mins[] = { 0, 1, 2, 5, 10, 15, 30, 60 };
-   char rot[48], pp[80], as[80], dl[64], mk[64], sa[80], sv[64], ss[64], hl[64], at[80], t[48];
-   const char *items[20];
+   char sy[48], rot[48], ej[80], pp[80], ms[64], as[80], dl[64], mk[64], sa[80], sv[64], ss[64], hl[64], at[80], t[48], pc[64], wf[48];
+   const char *items[28];
    int sel = 0;
    for (;;) {
       if (set_kiosk) {                 /* 0.2: kiosk mode - nothing else shows */
@@ -4087,8 +6000,10 @@ static void system_menu(void)
       }
       if (set_saver) snprintf(sv, sizeof sv, "Screensaver: after %d minute%s", set_saver, set_saver == 1 ? "" : "s");
       else snprintf(sv, sizeof sv, "Screensaver: off");
-      snprintf(ss, sizeof ss, "Screensaver style: %s", styles[set_saverstyle % 3]);
+      snprintf(ss, sizeof ss, "Screensaver style: %s", styles[set_saverstyle % 4]);
       snprintf(hl, sizeof hl, "Hide launch screen: %s", set_hidelaunch ? "on" : "off");
+      snprintf(ms, sizeof ms, "Menu sounds: %s", set_menusound ? "on (soft click, faint pew)" : "off");
+      snprintf(sy, sizeof sy, "System volume: %d of %d%s", set_sysvol, SYSVOL_MAX, set_sysvol == 0 ? " (mute)" : set_sysvol == SYSVOL_MAX ? " (one louder)" : "");
       snprintf(at, sizeof at, "Attract sound, all games: %s", set_attractall < 0 ? (vcfg_attract ? "as vantage.cfg (on)" : "as vantage.cfg (off)")
                : set_attractall ? "on" : "off (silent until COIN or START)");   /* r39 */
       items[0] = "Return to games";
@@ -4103,28 +6018,68 @@ static void system_menu(void)
       items[9] = sv;
       items[10] = ss;
       items[11] = hl;
-      items[12] = as;
-      items[13] = dl;
-      items[14] = mk;
-      items[15] = "Kiosk mode: off";   /* 0.2 */
-      items[16] = "Exit to Linux";
-      items[17] = "Reboot";
-      items[18] = "Shut down";
-      menu_note = ADB_CREDIT;
-      sel = menu("System", items, 19, sel);
-      menu_note = NULL;
+      items[12] = ms;
+      items[13] = sy;   /* 0.4.8 */
+      items[14] = as;
+      items[15] = dl;
+      items[16] = mk;
+      snprintf(pc, sizeof pc, "Player controls: %s", controls_name());
+      items[17] = pc;
+      items[18] = "Set up the GPIO locations";
+      items[19] = "Remote access (files, GPIO)";   /* 0.4.5 */
+      items[20] = "Back up / restore settings";   /* 0.4.2 */
+      { UsbMount um_[USB_MAX]; int nu = usb_list(um_, USB_MAX);
+        if (nu) snprintf(ej, sizeof ej, "Eject USB stick (%d mounted)", nu); else snprintf(ej, sizeof ej, "Eject USB stick (none mounted)"); }
+      { int w = wifi_state(); snprintf(wf, sizeof wf, "Wi-Fi: %s", w < 0 ? "not available" : w ? "on" : "off"); }
+      items[21] = ej;
+      items[22] = wf;   /* 0.4.6 */
+      items[23] = "Raspberry Pi settings (raspi-config)";   /* 0.4.6 */
+      items[24] = "Kiosk mode: off";   /* 0.2 */
+      items[25] = "Exit to Linux";
+      items[26] = "Reboot";
+      items[27] = "Shut down";
+      {
+         static const char *sid[28] = { "return", "joy", "joyreset", "shift", "emu", "rot", "pixel", "scan", "attract", "saver", "saverstyle",
+                                        "hidelaunch", "menusound", "sysvol", "autosnaps", "dlsnaps", "mksnaps", "controls", "gpiosetup", "remote", "backup", "usbeject", "wifi", "raspiconfig", "kiosk", "exit", "reboot", "shutdown" };
+         static const char *snm[28] = { "Return to games (always shown)", "Configure joystick", "Reset joystick settings", "SHIFT functions",
+                                        "Emulator settings (vantage.cfg)", "Monitor rotation", "Pixel-perfect scaling", "Scanlines, all games",
+                                        "Attract sound, all games", "Screensaver", "Screensaver style", "Hide launch screen", "Menu sounds", "System volume", "Auto screenshots",
+                                        "Download screenshots for all games", "Make screenshots for all games", "Player controls (USB or GPIO)",
+                                        "Set up the GPIO locations", "Remote access", "Back up / restore settings", "Eject USB stick", "Wi-Fi on / off", "Raspberry Pi settings (raspi-config)", "Kiosk mode", "Exit to Linux", "Reboot", "Shut down" };
+         const char *vi[28];
+         int vis[28], nv = 0, k, pos = 0, r, nh = 0;
+         char hint[120];
+         for (k = 0; k < 28; k++) { if (k == 0 || !hid_is(sid[k])) { if (k == sel) pos = nv; vis[nv] = k; vi[nv++] = items[k]; } else nh++; }
+         if (nh) snprintf(hint, sizeof hint, "Left: hide     B1: select     Up + B1: show %d hidden     B2: back", nh);
+         else snprintf(hint, sizeof hint, "Left: hide an item     B1: select     B2 / Esc: back");
+         menu_note = ADB_CREDIT; menu_hint = hint; menu_lr = 1; menu_chord = 1;
+         r = menu("System", vi, nv, pos);
+         menu_note = NULL; menu_hint = NULL; menu_lr = 0; menu_chord = 0;
+         if (r == -2) { hid_manage(sid, snm, 28); continue; }
+         if (r < 0) return;
+         sel = vis[r];
+         if (menu_dir) {                  /* Left hides (after asking); Right does nothing here */
+            if (menu_dir < 0) { if (sel == 0) say(0, "Return to games always stays in the menu"); else hid_confirm(sid[sel], snm[sel]); }
+            continue;
+         }
+      }
       if (sel <= 0) return;
       if (sel == 1) { joystick_setup(); continue; }
-      if (sel == 2) {                 /* r26: back to the default buttons */
-         static const char *yn[2] = { "No, keep them", "Yes, back to the default buttons" };
-         if (!exists("joystick.cfg")) { say(0, "No joystick settings saved - the default buttons are in use"); continue; }
-         menu_note = "The old settings are kept as joystick.cfg.old";
-         if (menu("Reset joystick settings?", yn, 2, 0) == 1) {
-            if (rename("joystick.cfg", "joystick.cfg.old") == 0 || unlink("joystick.cfg") == 0) {
+      if (sel == 2) {                 /* r26: back to the default buttons; 0.4.2: and a clean start for another pad */
+         static const char *yn[2] = { "No, keep them", "Yes, start fresh with the default buttons" };
+         if (!joy_has_settings()) { say(0, "No joystick settings saved - the default buttons are in use"); continue; }
+         menu_note = "Clears the button setup and any per-game pad setups; the old files are kept as .old";
+         if (menu("Reset joystick / gamepad settings?", yn, 2, 0) == 1) {
+            if (joy_reset_all()) {
+               char m[200];
+               PadRoles pr = defroles;
+               if (njoys) padroles(joys[0], &pr);
                jcfg_load();
-               say(0, "Joystick reset: button 0 selects, 1 back, 9 start, 8 coin - START + COIN opens the System menu");
+               joy_target = 0; joy_pending = 1;   /* the pad is offered again as soon as this menu is left */
+               snprintf(m, sizeof m, "Joystick reset: button 0 selects, 1 is options, SELECT %d + START %d open the System menu", pr.back, pr.start);
+               say(0, m);
             } else
-               say(1, "Couldn't remove joystick.cfg (folder not writable?)");
+               say(1, "Couldn't remove the joystick settings (folder not writable?)");
          }
          menu_note = NULL;
          continue;
@@ -4141,64 +6096,48 @@ static void system_menu(void)
          set_saver = mins[(m + 1) % nm];
          save_cfg();
       }
-      if (sel == 10) { set_saverstyle = (set_saverstyle + 1) % 3; save_cfg(); }
+      if (sel == 10) { set_saverstyle = (set_saverstyle + 1) % 4; save_cfg(); }
       if (sel == 11) {
          set_hidelaunch ^= 1; save_cfg();
          if (set_hidelaunch) con_hide(); else con_show();
       }
-      if (sel == 12) { set_autosnaps = (set_autosnaps + 1) & 3; save_cfg(); }
-      if (sel == 13) {
+      if (sel == 12) { set_menusound ^= 1; save_cfg(); if (set_menusound) audio_open(); else audio_close(); }   /* 0.4.6.8 */
+      if (sel == 13) {                                                    /* 0.4.8: B1 steps the volume up, 11 wraps to 0 */
+         set_sysvol = set_sysvol >= SYSVOL_MAX ? 0 : set_sysvol + 1;
+         save_cfg();
+         snd_last = 0; snd_click();                                       /* a click at the new level, so it can be judged by ear */
+         continue;
+      }
+      if (sel == 14) { set_autosnaps = (set_autosnaps + 1) & 3; save_cfg(); }
+      if (sel == 15) {
          if (dl_busy()) dl_stop();
          else { dl_queue_all(1); dl_poll(); }
          return;
       }
-      if (sel == 14) {
+      if (sel == 16) {
          if (gen_busy() || gen_qn) { gen_qn = 0; gen_stop(); gen_total = gen_done = 0; }
          else { gen_queue_all(); gen_poll(); }
          return;
       }
-      if (sel == 15) { kiosk_lock(); if (set_kiosk) return; continue; }
-      if (sel == 16) { set_exit_why(0, "Exit to Linux chosen in the System menu"); running = 0; return; }
-      if (sel == 17 || sel == 18) {
+      if (sel == 17) { controls_cycle(); continue; }
+      if (sel == 18) { gpio_screen(); continue; }
+      if (sel == 19) { remote_screen(); continue; }
+      if (sel == 20) { backup_menu(); continue; }
+      if (sel == 21) { char um[240]; int bad = 0; usb_eject_all(um, sizeof um, &bad); say(bad, "%s", um); continue; }   /* 0.4.6.10 */
+      if (sel == 22) { wifi_toggle(); continue; }
+      if (sel == 23) { raspi_config_run(); continue; }
+      if (sel == 24) { kiosk_lock(); if (set_kiosk) return; continue; }
+      if (sel == 25) { set_exit_why(0, "Exit to Linux chosen in the System menu"); running = 0; return; }
+      if (sel == 26 || sel == 27) {
          gen_qn = 0; gen_stop(); dl_stop();
          save_cfg();
          video_close();
-         mlog("%s chosen in the System menu", sel == 17 ? "Reboot" : "Shut down");
-         if (system(sel == 17 ? "sudo -n /sbin/reboot" : "sudo -n /sbin/poweroff") != 0 &&
-             system(sel == 17 ? "systemctl reboot" : "systemctl poweroff") != 0) { }
+         mlog("%s chosen in the System menu", sel == 26 ? "Reboot" : "Shut down");
+         if (system(sel == 26 ? "sudo -n /sbin/reboot" : "sudo -n /sbin/poweroff") != 0 &&
+             system(sel == 26 ? "systemctl reboot" : "systemctl poweroff") != 0) { }
          exit(0);
       }
    }
-}
-
-/* Ask once per joystick model, including devices connected after startup. */
-/* Ask once per joystick model, including devices connected after startup. */
-static int offer_joystick_setup(void)
-{
-   static char checked[4][33];
-   static const char *choices[] = { "Configure joystick", "Keep current settings" };
-   int i, shown = 0;
-   if (set_kiosk) return 0;
-   for (i = 0; i < njoys && running; ++i) {
-      char guid[33], path[64];
-      int choice;
-      FILE *marker;
-      if (!SDL_JoystickGetAttached(joys[i])) continue;
-      SDL_JoystickGetGUIDString(SDL_JoystickGetGUID(joys[i]), guid, sizeof guid);
-      if (!strcmp(checked[i], guid)) continue;
-      strcpy(checked[i], guid);
-      snprintf(path, sizeof path, "joypad-%s.seen", guid);
-      if (exists(path)) continue;
-      menu_note = SDL_JoystickName(joys[i]);
-      shown = 1;
-      choice = menu("New joystick found", choices, 2, 0);
-      menu_note = NULL;
-      if (!running || choice < 0) continue;
-      if (choice == 0) joystick_setup();
-      marker = fopen(path, "a");
-      if (marker) fclose(marker);
-   }
-   return shown;
 }
 
 int main(int argc, char **argv)
@@ -4251,9 +6190,25 @@ int main(int argc, char **argv)
    {
       int k;
       mlog("joysticks: %d%s", njoys, njoys ? ":" : "");
-      for (k = 0; k < njoys; k++) mlog("  %d: %s, %d buttons", k, SDL_JoystickName(joys[k]) ? SDL_JoystickName(joys[k]) : "?", SDL_JoystickNumButtons(joys[k]));
+      for (k = 0; k < njoys; k++) {
+         PadRoles pr;
+         padroles(joys[k], &pr);
+         char guid[40];
+         SDL_JoystickGetGUIDString(SDL_JoystickGetGUID(joys[k]), guid, sizeof guid);
+         mlog("  %d: %s, %d buttons (default SELECT %d, START %d, GUIDE %d), GUID %s", k, SDL_JoystickName(joys[k]) ? SDL_JoystickName(joys[k]) : "?",
+              SDL_JoystickNumButtons(joys[k]), pr.back, pr.start, pr.guide, guid);
+      }
+      if (njoys) padroles(joys[0], &defroles);
       mlog("hide launch screen %s, menu memory %ld kB", set_hidelaunch ? "on" : "off", mem_kb());
    }
+   diag_start();                        /* 0.4.6.7: system-info.txt, journal.txt, kernel.txt */
+   if (!getenv("VANTAGE_NO_USB_UNMOUNT")) {   /* 0.4.6.10: a stick left mounted is made safe to pull */
+      char um[240];
+      int bad = 0;
+      if (usb_eject_all(um, sizeof um, &bad) > 0) say(bad, "%s", um);
+   }
+   gpio_clear_override();               /* 0.4.2: leftovers of a crashed game or input test */
+   unlink("gpio-testmode");
 
    build_list(tab);
    if (!nlist) { tab = TAB_ALL; build_list(tab); }
@@ -4278,16 +6233,17 @@ int main(int argc, char **argv)
       for (k = 0; k < ngames; k++) if (needs_snap(k) && !dl_failed[k]) need++;
       if (need) dl_queue_all(0);    /* quietly fetch what is missing */
    }
+   cur_tab = tab; cur_sel = sel;
+   joy_pads_check();
    last_tick = SDL_GetTicks();
    while (running) {
       int rows, a;
-      if (offer_joystick_setup()) dirty = 1;
-      if (!running) break;
       Uint32 now;
       double dt;
       if (sel >= nlist) sel = nlist ? nlist - 1 : 0;
       rows = 8;
       cur_tab = tab; cur_sel = sel;
+      if (joy_pending) joy_pads_check();
       now = SDL_GetTicks();
       dt = (now - last_tick) / 1000.0;
       last_tick = now;
@@ -4343,6 +6299,7 @@ int main(int argc, char **argv)
             continue;
          }
       }
+      { int os_ = sel, ot_ = tab;   /* 0.4.6.8: a soft click when the list moves */
       switch (a) {
       case A_UP: if (sel > 0) sel--; else sel = nlist ? nlist - 1 : 0; break;
       case A_DOWN: if (sel < nlist - 1) sel++; else sel = 0; break;
@@ -4362,17 +6319,22 @@ int main(int argc, char **argv)
          if (nlist && games[list[sel]].kind == 'S') {
             int gi = list[sel], k;
             options_screen(&games[gi]);
+            idle_since = last_tick = SDL_GetTicks();
             build_list(tab);                 /* r33: a renamed game moves to its new place */
             for (k = 0; k < nlist; k++) if (list[k] == gi) { sel = k; break; }
          }
          break;
       case A_MENU:
+         if (running) mlog("System menu opened; the last input was: %s", last_in);
          if (running) system_menu();
+         idle_since = last_tick = SDL_GetTicks();   /* 0.4.6.9: the time spent in the menus isn't idle time (no instant sleep afterwards) */
          if (list_stale) { list_stale = 0; build_list(tab); if (sel >= nlist) sel = nlist ? nlist - 1 : 0; }   /* 0.2: ROM folder changed */
          break;
       default:
          if (!dirty) SDL_Delay(15);
          break;
+      }
+      if ((a == A_UP || a == A_DOWN || a == A_LEFT || a == A_RIGHT || a == A_TAB || a == A_BACK) && (sel != os_ || tab != ot_)) snd_click();
       }
    }
    if (quit_sig)                        /* r35 */

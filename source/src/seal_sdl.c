@@ -9,6 +9,7 @@
  * sound.c sees a smoothly advancing position.
  */
 #include <SDL.h>
+#include "sysvol.h"
 #include <string.h>
 #include <stdlib.h>
 #include <math.h>
@@ -199,11 +200,12 @@ static void mix_block(int n)
 
 extern volatile int vt_attract_quiet;   /* r39: attract-mode sound off (vt_input.c) */
 static float att_g = 1.0f;
+static float sys_g = 1.0f;   /* 0.4.8: system volume from the menu (VANTAGE_SYSVOL, 0 to 11) */
 static void mix_cb(void *ud, Uint8 *stream, int len)
 {
    int16_t *out = (int16_t *)stream;
    int n = len / 2, i, need, drop;
-   float g = gain_out * (float)master / 256.0f * 4.0f / 16384.0f;   /* undo quarter scale and Q14 */
+   float g = gain_out * sys_g * (float)master / 256.0f * 4.0f / 16384.0f;   /* undo quarter scale and Q14 */
    (void)ud;
    /* input samples needed for n outputs, plus the filter's reach */
    need = (int)((tpos + tstep * (uint64_t)n) >> 32) + TAPS / 2 + 2;
@@ -257,6 +259,7 @@ UINT AOpenAudio(LPAUDIOINFO info)
    SDL_AudioSpec want, have;
    if (!SDL_WasInit(SDL_INIT_AUDIO) && SDL_InitSubSystem(SDL_INIT_AUDIO) < 0)
       return AUDIO_ERROR_NODEVICE;
+   { const char *sv = getenv("VANTAGE_SYSVOL"); if (sv && *sv) sys_g = sysvol_gain(atoi(sv)); }
    SDL_zero(want);
    mix_rate = info->nSampleRate ? info->nSampleRate : 22050;
    want.freq = vt_audiorate >= 8000 ? vt_audiorate : mix_rate;

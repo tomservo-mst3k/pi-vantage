@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pi-VAntAGE GPIO controls</title>
+<style>
+  :root { --bg:#0e1220; --panel:#171d33; --line:#2c3558; --txt:#e8ecf8; --dim:#8f9ac0; --gold:#f6c445; --p1:#35d46b; --p2:#3d9bff; --ex:#d070ff; --gnd:#444b66; --warn:#e6a23c; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font:15px/1.45 system-ui,Segoe UI,Roboto,sans-serif; }
+  header { padding:18px 24px 8px; }
+  h1 { margin:0 0 4px; font-size:22px; color:var(--gold); }
+  header p { margin:2px 0; color:var(--dim); max-width:980px; }
+  main { display:flex; flex-wrap:wrap; gap:18px; padding:12px 24px 28px; align-items:flex-start; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  #mapcard { flex:0 0 540px; max-width:100%; }
+  #sidecard { flex:1 1 420px; min-width:340px; max-width:620px; }
+  h2 { margin:0 0 8px; font-size:16px; color:var(--gold); }
+  svg text { font-family:system-ui,Segoe UI,Roboto,sans-serif; }
+  .pin { cursor:pointer; }
+  .pin:hover circle.dot { stroke:#fff; stroke-width:2.5; }
+  table { border-collapse:collapse; width:100%; }
+  td, th { padding:3px 6px; text-align:left; }
+  th { color:var(--dim); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+  tr.fn { cursor:pointer; }
+  tr.fn.active { background:#232b4a; outline:1px solid var(--gold); }
+  tr.fn td:first-child { white-space:nowrap; }
+  .sw { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px; }
+  select { background:#0e1220; color:var(--txt); border:1px solid var(--line); border-radius:5px; padding:2px 4px; font-size:14px; }
+  .keyname { color:var(--dim); font-size:13px; }
+  button { background:#2a3560; color:var(--txt); border:1px solid #3d4a82; border-radius:6px; padding:6px 12px; font-size:14px; cursor:pointer; margin:3px 4px 3px 0; }
+  button:hover { background:#34417a; }
+  button.primary { background:var(--gold); color:#1a1a1a; border-color:var(--gold); font-weight:600; }
+  textarea { width:100%; height:230px; background:#0b0f1c; color:#cfe3ff; border:1px solid var(--line); border-radius:6px; padding:8px; font:12.5px/1.4 ui-monospace,Menlo,Consolas,monospace; }
+  .note { color:var(--dim); font-size:13px; margin:6px 0; }
+  #warn { color:var(--warn); font-size:13px; min-height:18px; }
+  .legend span { display:inline-block; margin-right:14px; font-size:13px; color:var(--dim); }
+  code { background:#0b0f1c; padding:1px 5px; border-radius:4px; color:#cfe3ff; }
+  label.opt { margin-right:14px; font-size:14px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>pi-VAntAGE: joystick and buttons on the GPIO locations</h1>
+  <p>Wire each switch between a GPIO location and any <b>GND</b> location. The locations are <b>3.3 V only</b>: never connect 5 V to them.
+     Pick a function in the list, then click its location on the header (or use the drop-down). When you're done, copy the text into
+     <code>/opt/vantage/gpio.cfg</code>, then turn it on from the menu: <b>System &gt; Player controls</b>.</p>
+</header>
+<main>
+  <section class="card" id="mapcard">
+    <h2>Pi Zero 40-location header</h2>
+    <div class="note"><b>Default harness:</b> Player 1 uses only the <b>even</b> locations (right-hand column), Player 2 only the <b>odd</b> locations (left-hand column). One single-row 20-way socket on a column is a complete player: wire the switches to its GPIO locations and run the common return to any GND location on the same socket. Leave the 3V3 and 5V locations on it unwired. A second socket on the other column adds Player 2.</div>
+    <div class="note">Seen from above, header at the top of the board, location 1 (the square pad, marked <b>1</b>) at the SD-card end.
+      Check the numbers against the board's silkscreen before wiring.</div>
+    <svg id="hdr" width="500" height="900" viewBox="0 0 500 900"></svg>
+    <div class="legend">
+      <span><i class="sw" style="background:var(--p1)"></i>Player 1</span>
+      <span><i class="sw" style="background:var(--p2)"></i>Player 2</span>
+      <span><i class="sw" style="background:var(--ex)"></i>Extra</span>
+      <span><i class="sw" style="background:#b9bfd6"></i>free GPIO</span>
+      <span><i class="sw" style="background:var(--gnd)"></i>GND (dashed ring: the return for that player's connector)</span>
+      <span><i class="sw" style="background:#c0392b"></i>power: don't use</span>
+      <span><i class="sw" style="background:var(--warn)"></i>avoid</span>
+    </div>
+  </section>
+
+  <section class="card" id="sidecard">
+    <h2>Controls</h2>
+    <div>
+      <button id="bDefault" class="primary">Default locations</button>
+      <button id="bP1">Player 1 only</button>
+      <button id="bClear">Clear all</button>
+    </div>
+    <div class="note" style="margin-top:10px"><b>Shift key:</b> <select id="shiftSel"></select>
+      Hold it and press another switch to send that switch's <b>shifted key</b> (Esc, Enter, Tab...). Let go of the shift key on its own and it sends its own key.</div>
+    <table id="fnTable"><thead><tr><th>Function</th><th>Sends key</th><th>GPIO</th><th>Shifted key</th></tr></thead><tbody></tbody></table>
+    <div id="warn"></div>
+    <h2 style="margin-top:14px">gpio.cfg</h2>
+    <div>
+      <label class="opt"><input type="checkbox" id="oEnabled" checked> enabled</label>
+      <label class="opt"><input type="checkbox" id="oHigh"> switches go to 3.3 V (not ground)</label>
+    </div>
+    <textarea id="out" readonly spellcheck="false"></textarea>
+    <div>
+      <button id="bCopy" class="primary">Copy</button>
+      <button id="bSave">Download gpio.cfg</button>
+    </div>
+    <div id="piBox" style="display:none">
+      <button id="bLoad">Load from Pi</button>
+      <button id="bPush" class="primary">Save to Pi</button>
+      <div class="note">Opened from the Pi (Shift+W on System &gt; Set up the GPIO locations): <b>Load from Pi</b> shows the locations it has now; <b>Save to Pi</b> writes this
+        layout to <code>gpio.cfg</code> (you logged in with the PIN on the Pi's screen). Turn GPIO on or off in <b>System &gt; Player controls</b> on the Pi.</div>
+    </div>
+    <div class="note" id="pullnote"></div>
+    <div class="note">Check the wiring on the Pi: <code>sudo /opt/vantage/vantage-gpio -c /opt/vantage/gpio.cfg -test</code>, then press each switch.</div>
+  </section>
+</main>
+
+<script>
+/* 40-pin header, physical pin -> [label, type, BCM gpio]. Odd pins left, even pins right. */
+var HDR = [
+ ["3V3","p3",null],["5V","p5",null],["GPIO2","gpio",2],["5V","p5",null],["GPIO3","gpio",3],["GND","gnd",null],
+ ["GPIO4","gpio",4],["GPIO14","gpio",14],["GND","gnd",null],["GPIO15","gpio",15],["GPIO17","gpio",17],["GPIO18","gpio",18],
+ ["GPIO27","gpio",27],["GND","gnd",null],["GPIO22","gpio",22],["GPIO23","gpio",23],["3V3","p3",null],["GPIO24","gpio",24],
+ ["GPIO10","gpio",10],["GND","gnd",null],["GPIO9","gpio",9],["GPIO25","gpio",25],["GPIO11","gpio",11],["GPIO8","gpio",8],
+ ["GND","gnd",null],["GPIO7","gpio",7],["ID_SD","id",0],["ID_SC","id",1],["GPIO5","gpio",5],["GND","gnd",null],
+ ["GPIO6","gpio",6],["GPIO12","gpio",12],["GPIO13","gpio",13],["GND","gnd",null],["GPIO19","gpio",19],["GPIO16","gpio",16],
+ ["GPIO26","gpio",26],["GPIO20","gpio",20],["GND","gnd",null],["GPIO21","gpio",21]
+];
+/* config names, labels, the key sent (as vantage-gpio sends it), player */
+var FN = [
+ ["p1_up","Up","Up arrow",1],["p1_down","Down","Down arrow",1],["p1_left","Left","Left arrow",1],["p1_right","Right","Right arrow",1],
+ ["p1_b1","Button 1","Left Ctrl",1],["p1_b2","Button 2","Left Alt",1],["p1_b3","Button 3","Space",1],["p1_start","Start","1",1],["p1_coin","Coin","5",1],
+ ["p2_up","Up","R",2],["p2_down","Down","F",2],["p2_left","Left","D",2],["p2_right","Right","G",2],
+ ["p2_b1","Button 1","A",2],["p2_b2","Button 2","S",2],["p2_b3","Button 3","Q",2],["p2_start","Start","2",2],["p2_coin","Coin","6",2],
+ ["esc","Back to menu","Esc",3],["enter","Select in menu","Enter",3],["tab","VAntAGE menu","Tab",3],["pause","Pause","P",3],["reset","Reset","F3",3]
+];
+var DEFAULTS = { p1_up:18,p1_down:23,p1_left:24,p1_right:25,p1_b1:8,p1_b2:7,p1_b3:12,p1_start:16,p1_coin:20,
+                 p2_up:17,p2_down:27,p2_left:22,p2_right:10,p2_b1:9,p2_b2:11,p2_b3:5,p2_start:6,p2_coin:13 };
+var AVOID = { 2:"GPIO2 has a fixed pull-up (I2C)", 3:"GPIO3 has a fixed pull-up (I2C)", 14:"GPIO14 is the serial console", 15:"GPIO15 is the serial console" };
+var COL = { 1:"#35d46b", 2:"#3d9bff", 3:"#d070ff" };
+var SK = [["esc","Esc"],["enter","Enter"],["tab","Tab"],["pause","P (pause)"],["reset","F3 (reset)"],["f1","F1"],["f2","F2"],["f4","F4"],["f5","F5"],["f6","F6"],["f7","F7"],["f8","F8"],["f9","F9"],["f10","F10"],["f11","F11"],["f12","F12"],["space","Space"],["backspace","Backspace"],["up","Up"],["down","Down"],["left","Left"],["right","Right"],["lctrl","Left Ctrl"],["lalt","Left Alt"],["1","1"],["2","2"],["3","3"],["4","4"],["5","5"],["6","6"],["7","7"],["8","8"],["9","9"],["0","0"],["y","Y"],["n","N"]];
+var shiftFn = "";      /* the function used as the shift key ("" = none) */
+var shifted = {};      /* function name -> shifted key name */
+var assign = {};       /* function name -> gpio number */
+var active = "p1_up";  /* the function a pin click assigns */
+
+function owner(g) { for (var k in assign) if (assign[k] === g) return k; return null; }
+function fnInfo(k) { for (var i = 0; i < FN.length; i++) if (FN[i][0] === k) return FN[i]; return null; }
+function esc(s) { return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;"); }
+
+function drawHeader() {
+  var svg = document.getElementById("hdr"), h = "", i, row, y, p, t, g, o, f, fill, lab;
+  h += '<rect x="150" y="14" width="200" height="858" rx="10" fill="#10162b" stroke="#2c3558"/>';
+  for (i = 0; i < 40; i++) {
+    row = Math.floor(i / 2);
+    y = 44 + row * 41;
+    p = HDR[i]; t = p[1]; g = p[2];
+    o = (t === "gpio") ? owner(g) : null;
+    f = o ? fnInfo(o) : null;
+    fill = t === "gnd" ? "#444b66" : (t === "p3" || t === "p5") ? "#c0392b" : t === "id" ? "#6b4a2a"
+         : f ? COL[f[3]] : (AVOID[g] ? "#e6a23c" : "#b9bfd6");
+    var left = (i % 2 === 0), cx = left ? 200 : 300, tx = left ? 182 : 318, anchor = left ? "end" : "start";
+    lab = p[0] + (f ? "  " + (f[3] === 3 ? "" : "P" + f[3] + " ") + f[1] : "");
+    h += '<g class="pin" data-pin="' + (i + 1) + '">';
+    if (t === "gnd") h += '<circle cx="' + cx + '" cy="' + y + '" r="17" fill="none" stroke="' + (left ? COL[2] : COL[1]) + '" stroke-width="2" stroke-dasharray="4 3"/>';
+    h += '<circle class="dot" cx="' + cx + '" cy="' + y + '" r="' + (i === 0 ? 12 : 12) + '" fill="' + fill + '" stroke="#0b0f1c" stroke-width="2"/>';
+    if (i === 0) h += '<rect x="' + (cx - 12) + '" y="' + (y - 12) + '" width="24" height="24" fill="' + fill + '" stroke="#0b0f1c" stroke-width="2"/>';
+    h += '<text x="' + cx + '" y="' + (y + 4) + '" text-anchor="middle" font-size="11" font-weight="700" fill="#0b0f1c">' + (i + 1) + '</text>';
+    h += '<text x="' + tx + '" y="' + (y + 5) + '" text-anchor="' + anchor + '" font-size="14" fill="' + (f ? fill : "#d6dcf0") + '" font-weight="' + (f ? 700 : 400) + '">' + esc(lab) + '</text>';
+    h += '</g>';
+  }
+  svg.setAttribute("height", 44 + 19 * 41 + 28);
+  svg.innerHTML = h;
+  var els = svg.querySelectorAll("g.pin");
+  for (i = 0; i < els.length; i++) els[i].addEventListener("click", pinClick);
+}
+
+function pinClick(e) {
+  var n = parseInt(e.currentTarget.getAttribute("data-pin"), 10), p = HDR[n - 1], g = p[2], o;
+  if (p[1] !== "gpio") { warn(p[1] === "gnd" ? "That is a ground location: it is where the other wire of every switch goes." : "That is a power location: it can't be used for a switch."); return; }
+  o = owner(g);
+  if (o === active) { delete assign[active]; warn(""); }          /* click again to clear */
+  else {
+    if (o) delete assign[o];                                       /* moved from another function */
+    assign[active] = g;
+    warn(AVOID[g] ? AVOID[g] + ": it works, but it's better to use another location." : "");
+    nextFn();
+  }
+  refresh();
+}
+function nextFn() {
+  var i;
+  for (i = 0; i < FN.length; i++) if (FN[i][0] === active) break;
+  for (var k = 1; k <= FN.length; k++) { var f = FN[(i + k) % FN.length][0]; if (assign[f] === undefined) { active = f; return; } }
+}
+function warn(m) { document.getElementById("warn").textContent = m; }
+
+function buildTable() {
+  var tb = document.querySelector("#fnTable tbody"), i, h = "", lastp = 0;
+  for (i = 0; i < FN.length; i++) {
+    var f = FN[i];
+    if (f[3] !== lastp) { lastp = f[3]; h += '<tr><td colspan="4" style="padding-top:8px;color:' + COL[f[3]] + ';font-weight:700">' + (f[3] === 3 ? "Extra keys (optional)" : "Player " + f[3]) + '</td></tr>'; }
+    h += '<tr class="fn" data-fn="' + f[0] + '"><td><i class="sw" style="background:' + COL[f[3]] + '"></i>' + f[1] + '</td><td class="keyname">' + esc(f[2]) +
+         '</td><td><select data-fn="' + f[0] + '"></select></td><td><select data-sk="' + f[0] + '"></select></td></tr>';
+  }
+  tb.innerHTML = h;
+  var rows = tb.querySelectorAll("tr.fn");
+  for (i = 0; i < rows.length; i++) rows[i].addEventListener("click", function (e) {
+    if (e.target.tagName === "SELECT") return;
+    active = this.getAttribute("data-fn"); refresh();
+  });
+  var sks = tb.querySelectorAll("select[data-sk]");
+  for (i = 0; i < sks.length; i++) sks[i].addEventListener("change", function () {
+    var k = this.getAttribute("data-sk");
+    if (this.value) shifted[k] = this.value; else delete shifted[k];
+    refresh();
+  });
+  document.getElementById("shiftSel").addEventListener("change", function () { shiftFn = this.value; refresh(); });
+  var sels = tb.querySelectorAll("select[data-fn]");
+  for (i = 0; i < sels.length; i++) sels[i].addEventListener("change", function () {
+    var k = this.getAttribute("data-fn"), v = this.value, g, o;
+    if (v === "") { delete assign[k]; warn(""); }
+    else { g = parseInt(v, 10); o = owner(g); if (o) delete assign[o]; assign[k] = g; warn(AVOID[g] ? AVOID[g] + ": it works, but it's better to use another location." : ""); }
+    active = k; refresh();
+  });
+}
+
+function fillSelects() {
+  var sels = document.querySelectorAll("#fnTable select[data-fn]"), i, j, sk, ss = document.getElementById("shiftSel");
+  var h0 = '<option value="">none</option>';
+  for (i = 0; i < FN.length; i++) h0 += '<option value="' + FN[i][0] + '"' + (shiftFn === FN[i][0] ? " selected" : "") + '>' + (FN[i][3] === 3 ? "" : "P" + FN[i][3] + " ") + FN[i][1] + '</option>';
+  ss.innerHTML = h0;
+  sk = document.querySelectorAll("#fnTable select[data-sk]");
+  for (i = 0; i < sk.length; i++) {
+    var kk = sk[i].getAttribute("data-sk"), hh = '<option value="">' + (shiftFn ? "same key" : "-") + '</option>';
+    for (j = 0; j < SK.length; j++) hh += '<option value="' + SK[j][0] + '"' + (shifted[kk] === SK[j][0] ? " selected" : "") + '>' + SK[j][1] + '</option>';
+    sk[i].innerHTML = hh;
+    sk[i].disabled = !shiftFn || shiftFn === kk;
+  }
+  for (i = 0; i < sels.length; i++) {
+    var k = sels[i].getAttribute("data-fn"), h = '<option value="">not used</option>';
+    for (j = 0; j < 40; j++) {
+      var p = HDR[j];
+      if (p[1] !== "gpio") continue;
+      var o = owner(p[2]);
+      h += '<option value="' + p[2] + '"' + (assign[k] === p[2] ? " selected" : "") + '>GPIO' + p[2] + " (location " + (j + 1) + ")" + (o && o !== k ? "  - used by " + o : "") + '</option>';
+    }
+    sels[i].innerHTML = h;
+  }
+  var rows = document.querySelectorAll("#fnTable tr.fn");
+  for (i = 0; i < rows.length; i++) rows[i].classList.toggle("active", rows[i].getAttribute("data-fn") === active);
+}
+
+function cfgText() {
+  var en = document.getElementById("oEnabled").checked, high = document.getElementById("oHigh").checked, t = "", i, n = 0;
+  t += "# pi-VAntAGE joystick and buttons on the GPIO locations (made with gpio-config.html)\n";
+  t += "# Each switch goes between its GPIO location and a GND location. 3.3 V only.\n";
+  t += "enabled=" + (en ? "yes" : "no") + "\n";
+  if (high) t += "active=high\n";
+  t += "\n";
+  var lastp = 0;
+  for (i = 0; i < FN.length; i++) {
+    var f = FN[i];
+    if (assign[f[0]] === undefined) continue;
+    if (f[3] !== lastp) { lastp = f[3]; t += (n ? "\n" : "") + (f[3] === 3 ? "# Extra keys\n" : "# Player " + f[3] + "\n"); }
+    t += f[0] + "=" + assign[f[0]] + "\n"; n++;
+  }
+  if (!n) t += "# (no locations chosen yet)\n";
+  if (shiftFn) {
+    t += "\n# Shift key and the keys sent while it is held\nshift=" + shiftFn + "\n";
+    for (i = 0; i < FN.length; i++) if (shifted[FN[i][0]] && FN[i][0] !== shiftFn) t += "shift_" + FN[i][0] + "=" + shifted[FN[i][0]] + "\n";
+  }
+  return t;
+}
+function pullLine() {
+  var g = [], i;
+  for (i = 0; i < FN.length; i++) if (assign[FN[i][0]] !== undefined) g.push(assign[FN[i][0]]);
+  return g.length ? "gpio=" + g.join(",") + "=ip," + (document.getElementById("oHigh").checked ? "pd" : "pu") : "";
+}
+function refresh() {
+  drawHeader(); fillSelects();
+  document.getElementById("out").value = cfgText();
+  var pl = pullLine();
+  document.getElementById("pullnote").innerHTML = pl
+    ? 'Only if the log says your kernel can\'t switch the pull-ups on: add <code>' + pl + '</code> to <code>/boot/firmware/config.txt</code> (or <code>/boot/config.txt</code>) and reboot.'
+    : "";
+}
+function setDefaults(p1only) {
+  assign = {}; shiftFn = ""; shifted = {};
+  for (var k in DEFAULTS) if (!p1only || k.indexOf("p1_") === 0) assign[k] = DEFAULTS[k];
+  active = p1only ? "esc" : "esc"; warn(""); refresh();
+}
+
+document.getElementById("bDefault").onclick = function () { setDefaults(false); };
+document.getElementById("bP1").onclick = function () { setDefaults(true); };
+document.getElementById("bClear").onclick = function () { assign = {}; shiftFn = ""; shifted = {}; active = "p1_up"; warn(""); refresh(); };
+document.getElementById("oEnabled").onchange = refresh;
+document.getElementById("oHigh").onchange = refresh;
+document.getElementById("bCopy").onclick = function () {
+  var ta = document.getElementById("out");
+  ta.select();
+  try { document.execCommand("copy"); warn("Copied. Paste it into /opt/vantage/gpio.cfg"); }
+  catch (e) { warn("Select the text and copy it by hand."); }
+};
+document.getElementById("bSave").onclick = function () {
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([cfgText()], { type: "text/plain" }));
+  a.download = "gpio.cfg"; document.body.appendChild(a); a.click(); a.remove();
+};
+function parseCfg(t) {
+  var lines = t.split(/\r?\n/), i, m, ok;
+  assign = {}; shiftFn = ""; shifted = {};
+  for (i = 0; i < lines.length; i++) {
+    m = /^\s*([a-z0-9_]+)\s*=\s*([0-9]+)/.exec(lines[i]);
+    if (m && fnInfo(m[1])) assign[m[1]] = parseInt(m[2], 10);
+    m = /^\s*shift\s*=\s*([a-z0-9_]+)/.exec(lines[i]);
+    if (m && fnInfo(m[1])) shiftFn = m[1];
+    m = /^\s*shift_([a-z0-9_]+)\s*=\s*([a-z0-9]+)/.exec(lines[i]);
+    if (m && fnInfo(m[1])) shifted[m[1]] = m[2];
+  }
+  active = "p1_up"; refresh();
+}
+if (location.protocol.indexOf("http") === 0) {
+  document.getElementById("piBox").style.display = "block";
+  document.getElementById("bLoad").onclick = function () {
+    fetch("/gpio.cfg").then(function (r) { return r.text(); }).then(function (t) { parseCfg(t); warn("Loaded from the Pi."); })
+      .catch(function () { warn("Couldn't reach the Pi."); });
+  };
+  document.getElementById("bPush").onclick = function () {
+    if (!window.confirm("Save these locations to the Pi?\n\nDouble-check that nothing is connected to a 5V location.")) return;
+    fetch("/gpio.cfg", { method: "POST", headers: { "X-VT": "1" }, body: cfgText() })
+      .then(function (r) { return r.text(); }).then(function (t) { warn(t); })
+      .catch(function () { warn("Couldn't reach the Pi."); });
+  };
+}
+buildTable(); setDefaults(false);
+</script>
+</body>
+</html>

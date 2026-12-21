@@ -1,0 +1,190 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>pi-VAntAGE remote access</title>
+<style>
+  body { font-family: sans-serif; background: #0c1226; color: #e6edf3; margin: 0; padding: 1em 1.2em 3em; }
+  h1 { color: #f6c445; margin: .2em 0; font-size: 1.5em; }
+  h2 { color: #f6c445; border-bottom: 1px solid #3a5bd8; padding-bottom: .2em; margin-top: 1.6em; }
+  a { color: #7aa2ff; }
+  button, .btn { font-size: 1em; padding: .35em .8em; border-radius: 6px; border: 1px solid #3a5bd8; background: #3a5bd8; color: #fff; cursor: pointer; }
+  button.del { background: #7a1f1f; border-color: #a33; }
+  .note { color: #8890a8; font-size: .9em; }
+  #msg { min-height: 1.4em; color: #f0b429; margin: .6em 0; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .8em; }
+  .card { background: #161b22; border: 1px solid #243055; border-radius: 8px; padding: .5em; text-align: center; font-size: .85em; word-break: break-all; }
+  .card img { width: 100%; background: #000; border-radius: 4px; }
+  .card .row { margin-top: .4em; display: flex; justify-content: center; gap: .4em; align-items: center; flex-wrap: wrap; }
+  table { border-collapse: collapse; width: 100%; max-width: 46em; }
+  td { padding: .35em .5em; border-bottom: 1px solid #243055; }
+  td.n { word-break: break-all; }
+  td.r { text-align: right; white-space: nowrap; }
+  .drop { border: 2px dashed #3a5bd8; border-radius: 8px; padding: 1em; text-align: center; margin: .8em 0; max-width: 46em; }
+  .drop.over { background: #162044; }
+  progress { width: 100%; }
+  .card img { cursor: zoom-in; }
+  .lb { position: fixed; left: 0; top: 0; right: 0; bottom: 0; background: rgba(4,8,20,.94); z-index: 10; }
+  .lbbox { position: absolute; left: 0; right: 0; top: 0; bottom: 2.6em; overflow: auto; display: flex; }
+  .lbbox img { margin: auto; width: 96%; height: 96%; object-fit: contain; image-rendering: pixelated; background: #000; cursor: zoom-in; }
+  .lbbox img.full { width: auto; height: auto; object-fit: none; cursor: zoom-out; }
+  .lbx { position: absolute; top: .5em; right: .7em; z-index: 12; font-size: 1.6em; line-height: 1; padding: .2em .5em; background: #161b22; border-color: #5a6aa8; }
+  .lbn { position: absolute; top: 50%; z-index: 11; font-size: 2.4em; line-height: 1; padding: .1em .35em; background: rgba(22,27,34,.8); border-color: #5a6aa8; }
+  .lbl { left: .5em; } .lbr { right: .5em; }
+  .lbcap { position: absolute; left: 0; right: 0; bottom: 0; height: 2.6em; line-height: 2.6em; text-align: center; color: #8890a8; font-size: .9em; }
+</style>
+</head>
+<body>
+<h1>pi-VAntAGE remote access</h1>
+<div class="note">This page is served only while <b>System &gt; Remote access</b> is open on the Pi. <a href="/gpio">GPIO location setup</a></div>
+<div id="msg"></div>
+
+<h2>Screen captures</h2>
+<div class="note" id="capinfo"></div>
+<div class="grid" id="caps"></div>
+
+<h2>ROM sets</h2>
+<div class="note" id="roms_info"></div>
+<div class="drop" id="roms_drop">Drop ROM <b>.zip</b> files here, or <input type="file" id="roms_pick" accept=".zip" multiple>
+  <div id="roms_prog"></div></div>
+<table id="roms_tab"></table>
+
+<h2>Sample sets (sounds)</h2>
+<div class="note" id="sounds_info"></div>
+<div class="drop" id="sounds_drop">Drop sample <b>.zip</b> files here (for the games that need samples), or <input type="file" id="sounds_pick" accept=".zip" multiple>
+  <div id="sounds_prog"></div></div>
+<table id="sounds_tab"></table>
+
+<h2>Settings backups</h2>
+<div class="note" id="backups_info"></div>
+<div class="drop" id="backups_drop">Drop a backup <b>.tar.gz</b> file here to put a copy on the Pi (restore it in System &gt; Back up / restore settings), or <input type="file" id="backups_pick" accept=".gz,.tgz" multiple>
+  <div id="backups_prog"></div></div>
+<table id="backups_tab"></table>
+
+<h2>Logs</h2>
+<div class="note" id="logs_info"></div>
+<div class="note">Menu, game start-up, screenshot download and build logs, to help find a problem. <b>View</b> opens one in a new tab; <b>Delete</b> clears it.</div>
+<table id="logs_tab"></table>
+
+<div id="lb" class="lb" style="display:none">
+  <button id="lbx" class="lbx" title="Close (Esc)">&#10005;</button>
+  <button id="lbp" class="lbn lbl" title="Previous">&#8249;</button>
+  <button id="lbn" class="lbn lbr" title="Next">&#8250;</button>
+  <div id="lbbox" class="lbbox"><img id="lbimg" alt=""></div>
+  <div id="lbcap" class="lbcap"></div>
+</div>
+
+<script>
+function $(i) { return document.getElementById(i); }
+function say(t) { $("msg").textContent = t; }
+function size(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : n >= 1024 ? Math.round(n / 1024) + " KB" : n + " B"; }
+function when(t) { return new Date(t * 1000).toLocaleString(); }
+function api(path, opt) {
+  opt = opt || {};
+  opt.headers = Object.assign({ "X-VT": "1" }, opt.headers || {});
+  return fetch(path, opt).then(function (r) {
+    if (r.status === 401) { location.reload(); throw new Error("login"); }
+    return r;
+  });
+}
+function mk(tag, text, cls) { var e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; }
+function url(d, n) { return "/dl/" + d + "/" + encodeURIComponent(n); }
+function remove(d, n) {
+  if (!window.confirm("Delete " + n + " from the Pi?\n\nThis cannot be undone.")) return;
+  api("/api/rm?d=" + d + "&n=" + encodeURIComponent(n), { method: "POST" })
+    .then(function (r) { return r.text(); }).then(function (t) { say(t === "deleted" ? "Deleted " + n : t); load(); })
+    .catch(function () { say("Couldn't reach the Pi."); });
+}
+function load() {
+  api("/api/list?d=capture").then(function (r) { return r.json(); }).then(function (j) {
+    var g = $("caps"); g.textContent = "";
+    $("capinfo").textContent = j.files.length + " file(s). Newest first.";
+    caps = j.files.sort(function (a, b) { return b.t - a.t; });
+    caps.forEach(function (f, idx) {
+      var c = mk("div", undefined, "card"), im = mk("img"), row = mk("div", undefined, "row"), a = mk("a", "Download"), b = mk("button", "Delete", "del");
+      im.loading = "lazy"; im.src = url("capture", f.n); im.alt = f.n; im.title = "Click for a larger view";
+      im.onclick = function () { showCap(idx); };
+      a.href = url("capture", f.n); a.download = f.n;
+      b.onclick = function () { remove("capture", f.n); };
+      c.appendChild(im); c.appendChild(mk("div", f.n)); c.appendChild(mk("div", size(f.s) + " - " + when(f.t), "note"));
+      row.appendChild(a); row.appendChild(b); c.appendChild(row); g.appendChild(c);
+    });
+  }).catch(function () {});
+  fileSection("roms", true); fileSection("sounds", true); fileSection("backups", true); fileSection("logs", true);
+}
+var kinds = { roms: "ROM set(s)", sounds: "sample set(s)", backups: "backup(s)", logs: "log file(s)" };
+function fileSection(d) {
+  api("/api/list?d=" + d).then(function (r) { return r.json(); }).then(function (j) {
+    var t = $(d + "_tab"); t.textContent = "";
+    $(d + "_info").textContent = j.files.length + " " + kinds[d] + (j.free >= 0 ? ", " + size(j.free) + " free" : "") + ".";
+    j.files.forEach(function (f) {
+      var tr = mk("tr"), n = mk("td", f.n, "n"), s = mk("td", f.s < 0 ? "folder" : size(f.s), "r"), tm = mk("td", f.t ? when(f.t) : "", "r note"), act = mk("td", undefined, "r");
+      if (f.s >= 0) {
+        var a = mk("a", "Download"), b = mk("button", "Delete", "del");
+        a.href = url(d, f.n); a.download = f.n; a.style.marginRight = ".6em";
+        b.onclick = function () { remove(d, f.n); };
+        if (d === "logs") { var v = mk("a", "View"); v.href = url(d, f.n); v.target = "_blank"; v.rel = "noopener"; v.style.marginRight = ".6em"; act.appendChild(v); }
+        act.appendChild(a); act.appendChild(b);
+      }
+      tr.appendChild(n); tr.appendChild(s); tr.appendChild(tm); tr.appendChild(act); t.appendChild(tr);
+    });
+  }).catch(function () {});
+}
+var queue = [], busy = false, okext = { roms: /\.zip$/i, sounds: /\.zip$/i, backups: /\.tar\.gz$/i };
+function send(d, files) {
+  for (var i = 0; i < files.length; i++) queue.push({ d: d, f: files[i] });
+  if (!busy) next();
+}
+function next() {
+  var q = queue.shift();
+  if (!q) { busy = false; ["roms", "sounds", "backups"].forEach(function (d) { $(d + "_prog").textContent = ""; }); load(); return; }
+  var d = q.d, f = q.f;
+  busy = true;
+  if (!okext[d].test(f.name)) { say(f.name + ": that file type can't be added here"); return next(); }
+  var pr = mk("progress"), lab = mk("div", f.name + " (" + size(f.size) + ")", "note"), box = $(d + "_prog");
+  pr.max = f.size; pr.value = 0; box.textContent = ""; box.appendChild(lab); box.appendChild(pr);
+  var x = new XMLHttpRequest();
+  x.open("POST", "/api/up?d=" + d + "&n=" + encodeURIComponent(f.name));
+  x.setRequestHeader("X-VT", "1");
+  x.upload.onprogress = function (e) { pr.value = e.loaded; };
+  x.onload = function () { say(x.status === 200 ? "Added " + f.name : f.name + ": " + x.responseText); next(); };
+  x.onerror = function () { say(f.name + ": the upload broke off"); next(); };
+  x.send(f);
+}
+["roms", "sounds", "backups"].forEach(function (d) {
+  $(d + "_pick").onchange = function () { send(d, this.files); this.value = ""; };
+  var dz = $(d + "_drop");
+  dz.ondragover = function (e) { e.preventDefault(); dz.className = "drop over"; };
+  dz.ondragleave = function () { dz.className = "drop"; };
+  dz.ondrop = function (e) { e.preventDefault(); dz.className = "drop"; send(d, e.dataTransfer.files); };
+});
+
+/* the larger view of a screen capture */
+var caps = [], cur = -1;
+function showCap(i) {
+  if (i < 0 || i >= caps.length) return;
+  cur = i;
+  var im = $("lbimg");
+  im.className = ""; im.src = url("capture", caps[i].n); im.alt = caps[i].n;
+  $("lbcap").textContent = caps[i].n + "  -  " + size(caps[i].s) + "  -  " + when(caps[i].t) + "   (" + (i + 1) + " of " + caps.length + ")   click the picture for actual size";
+  $("lbp").style.visibility = i > 0 ? "visible" : "hidden";
+  $("lbn").style.visibility = i < caps.length - 1 ? "visible" : "hidden";
+  $("lb").style.display = "block";
+}
+function closeCap() { $("lb").style.display = "none"; $("lbimg").removeAttribute("src"); cur = -1; }
+$("lbx").onclick = closeCap;
+$("lbp").onclick = function () { showCap(cur - 1); };
+$("lbn").onclick = function () { showCap(cur + 1); };
+$("lbimg").onclick = function () { this.className = this.className ? "" : "full"; };
+$("lbbox").onclick = function (e) { if (e.target === this) closeCap(); };
+document.addEventListener("keydown", function (e) {
+  if (cur < 0) return;
+  if (e.key === "Escape") closeCap();
+  else if (e.key === "ArrowLeft") showCap(cur - 1);
+  else if (e.key === "ArrowRight") showCap(cur + 1);
+});
+load();
+</script>
+</body>
+</html>

@@ -3,5 +3,5 @@
    builds (r1 to r62, see RELEASE-HISTORY.md). */
 #ifndef VT_VERSION_H
 #define VT_VERSION_H
-#define VT_RELEASE "0.4.1"
+#define VT_RELEASE "0.5"
 #endif

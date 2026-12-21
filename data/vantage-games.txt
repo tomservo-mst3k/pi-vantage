@@ -75,6 +75,7 @@ S|checkman|Checkman||2|0|Verified: identical to DOS VAntAGE 1.13p1
 S|1942|1942||2|1|Verified: identical to DOS VAntAGE 1.13p1
 S|1943|1943||2|1|Verified: identical to DOS VAntAGE 1.13p1
 S|tkotommy|TKO Tommy||2|1|Original game for the Pi port (2026), ROM set included
+S|kungwow|Kung Wow||2|1|Original game for the Pi port (2026), ROM set included
 S|1943kai|1943 Kai||2|1|Verified: identical to DOS VAntAGE 1.13p1
 S|gunsmoke|GunSmoke||2|1|Verified: identical to DOS VAntAGE 1.13p1
 S|bombjack|Bomb Jack||2|0|Verified: identical to DOS VAntAGE 1.13p1

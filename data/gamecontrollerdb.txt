@@ -1,0 +1,12 @@
+# pi-VAntAGE: extra game controller mappings (optional).
+#
+# SDL already knows most USB pads and tells pi-VAntAGE which button is SELECT (back),
+# START and GUIDE (home), so SELECT + START leaves a game on any of them. If a pad
+# is not known, the last two buttons are used instead (see README.md, "Default buttons").
+#
+# To teach SDL a pad, add one line in SDL's mapping format:
+#   GUID,Name,back:bN,start:bN,guide:bN,a:b0,b:b1,...,platform:Linux
+# Only back:, start: and guide: matter to pi-VAntAGE. The GUID is listed in the menu's log
+# (vantage-menu.log); a ready-made line for most pads can be made with the SDL2
+# "controllermap" tool, or found in https://github.com/mdqinc/SDL_GameControllerDB .
+# Lines starting with # are ignored. This file is never overwritten by the installer.

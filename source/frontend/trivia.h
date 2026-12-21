@@ -77,6 +77,7 @@ static const TRIVIA trivia[] = {
    { "checkman", 1, { "Check Man was released in 1982 by Zilec-Zenitone." } },
    { "1942", 3, { "1942 was released in 1984 by Capcom.", "1942 was Capcom's breakaway hit, outshining Vulgus, SonSon and Higemaru.", "1942 was a major commercial success for Capcom." } },
    { "1943", 1, { "1943: The Battle of Midway was released in 1987 by Capcom." } },
+   { "kungwow", 2, { "Kung Wow is an original kung-fu fighting game made for pi-VAntAGE in 2026, on 1943 hardware.", "Chosen Two climbs a ladder of twelve fighters, each with his own weapon and a weakness to find." } },
    { "tkotommy", 2, { "TKO Tommy is an original boxing game made for pi-VAntAGE in 2026, on 1943 hardware.", "Brick Slabchest, Buck Rockgroin, Angus Beefknuckle and Big McLargeHuge fight for the title." } },
    { "1943kai", 1, { "1943 Kai was released in 1987 by Capcom." } },
    { "gunsmoke", 1, { "Gun.Smoke was released in 1985 by Capcom." } },

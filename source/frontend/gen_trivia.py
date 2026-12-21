@@ -92,6 +92,8 @@ FACT = {
  'mrdo': ["Mr. Do! was the first arcade game sold as a conversion kit for existing cabinets."],
  'scramble': ["Scramble was Konami's first major worldwide hit."],
  'exile': ["Exile is an original game made for pi-VAntAGE in 2026, on Scramble hardware."],
+ 'kungwow': ["Kung Wow is an original kung-fu fighting game made for pi-VAntAGE in 2026, on 1943 hardware.",
+            "Chosen Two climbs a ladder of twelve fighters, each with his own weapon and a weakness to find."],
  'tkotommy': ["TKO Tommy is an original boxing game made for pi-VAntAGE in 2026, on 1943 hardware.",
               "Brick Slabchest, Buck Rockgroin, Angus Beefknuckle and Big McLargeHuge fight for the title."],
  'scobra': ["Super Cobra became Stern's third best-selling game, after Berzerk and Scramble."],

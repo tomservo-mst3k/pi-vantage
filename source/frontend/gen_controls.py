@@ -56,6 +56,8 @@ def main():
     for g in games:
         if g[0] == 'exile':   # original game for the Pi port: its own panel labels
             print('   { "exile", 1, 2, 8, 2, 1, { "Keith\'s grenade", "Mick\'s grenade", "" } },'); continue
+        if g[0] == 'kungwow':
+            print('   { "kungwow", 2, 0, 8, 3, 1, { "Punch", "Kick", "Special" } },'); continue
         if g[0] == 'tkotommy':
             print('   { "tkotommy", 1, 2, 8, 2, 1, { "Right punch", "Left punch", "" } },'); continue
         name, parent = g[0], (g[1] if len(g) > 1 and g[1] != '-' else '')

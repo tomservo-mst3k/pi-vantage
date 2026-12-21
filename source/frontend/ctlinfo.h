@@ -79,6 +79,7 @@ static const CTLINFO ctlinfo[] = {
    { "1942", 2, 1, 8, 2, 1, { "Fire", "Loop", "" } },
    { "1943", 2, 0, 8, 2, 1, { "Fire", "Special", "" } },
    { "tkotommy", 1, 2, 8, 2, 1, { "Right punch", "Left punch", "" } },
+   { "kungwow", 2, 0, 8, 3, 1, { "Punch", "Kick", "Special" } },
    { "1943kai", 2, 0, 8, 2, 1, { "Fire", "Special", "" } },
    { "gunsmoke", 2, 1, 8, 3, 1, { "Fire - Left", "Fire - Center", "Fire - Right" } },
    { "bombjack", 2, 1, 8, 1, 1, { "Jump", "", "" } },

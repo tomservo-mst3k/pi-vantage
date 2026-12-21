@@ -3,7 +3,8 @@
 #
 #   ./install.sh                 install to /opt/vantage for the current user
 #   ./install.sh --autostart     ...and start the game menu on boot (console, no desktop needed)
-#   ./install.sh --build         compile from source instead of using the prebuilt binaries
+#   ./install.sh --build         compile from source (this is what the installer does; there are no prebuilt binaries in 0.4.4.4)
+#   ./install.sh --pcbuild       build the programs for a PC (x86) into bin-pc/ and stop: nothing is installed
 #   ./install.sh --remove-build-tools   with the prebuilt binaries: let apt remove the compiler
 #                                and SDL headers an earlier --build installed (kept if anything
 #                                else needs them)
@@ -22,12 +23,13 @@ set -e
 DEST=/opt/vantage
 SRC="$(cd "$(dirname "$0")" && pwd)"
 USER_NAME="${SUDO_USER:-$USER}"
-AUTOSTART=0; BUILD=1; RMBUILD=0; AUTOREMOVE=1 # rebuild for revised mouse action mapping
-BUILD_PKGS="build-essential libsdl2-dev zlib1g-dev"
+AUTOSTART=0; PCBUILD=0; BUILD=1; RMBUILD=0; AUTOREMOVE=1 # rebuild for revised mouse action mapping
+BUILD_PKGS="build-essential libsdl2-dev zlib1g-dev libssl-dev"
 for a in "$@"; do
   case "$a" in
     --autostart) AUTOSTART=1 ;;
     --build) BUILD=1 ;;
+    --pcbuild) PCBUILD=1 ;;
     --remove-build-tools) RMBUILD=1 ;;
     --no-autoremove) AUTOREMOVE=0 ;;
     --uninstall-autostart)
@@ -44,7 +46,31 @@ ARCH=$(dpkg --print-architecture 2>/dev/null || uname -m)
 echo "== VAntAGE installer (architecture: $ARCH, user: $USER_NAME)"
 [ "$ARCH" = armhf ] || BUILD=1
 
+# 0.4.4.4: a PC build, only when asked for. It goes into bin-pc/ and nothing is installed, so it can't be mistaken for the Pi's programs.
+if [ $PCBUILD = 1 ]; then
+  echo "== building for this PC (nothing is installed)"
+  sudo apt-get install -y $BUILD_PKGS
+  rm -rf /tmp/vantage-pcbuild && cp -r "$SRC/source" /tmp/vantage-pcbuild
+  make -C /tmp/vantage-pcbuild -j"$(nproc)" >/tmp/vantage-pcbuild.log 2>&1 || { echo "!! build failed, see /tmp/vantage-pcbuild.log" >&2; exit 1; }
+  mkdir -p "$SRC/bin-pc"
+  cp /tmp/vantage-pcbuild/src/vantage /tmp/vantage-pcbuild/frontend/vantage-menu /tmp/vantage-pcbuild/gpio/vantage-gpio "$SRC/bin-pc/"
+  rm -rf /tmp/vantage-pcbuild
+  echo "== done: $SRC/bin-pc/ (vantage, vantage-menu, vantage-gpio; run them from a folder that has your roms/ and data files)"
+  exit 0
+fi
+
 sudo mkdir -p "$DEST"
+sudo mkdir -p "$DEST/logs" && sudo chown "$USER_NAME": "$DEST/logs"   # 0.4.6.6: all logs live here
+
+# 0.4.2: before anything is replaced, keep a copy of your settings, keymaps, pad setups and high scores (the newest 5 are kept)
+if [ -e "$DEST/vantage.cfg" ] || [ -e "$DEST/fe.cfg" ] || [ -d "$DEST/hi" ]; then
+  sudo mkdir -p "$DEST/backups" && sudo chown "$USER_NAME": "$DEST/backups"
+  BK="$DEST/backups/vantage-backup-pre-update-$(date +%Y%m%d-%H%M%S).tar.gz"
+  if VANTAGE_DIR="$DEST" sh "$SRC/data/vantage-backup.sh" backup "$BK" >/dev/null 2>&1; then
+    echo "== settings backed up to $BK"
+    ls -1t "$DEST"/backups/vantage-backup-pre-update-*.tar.gz 2>/dev/null | tail -n +6 | while read -r old; do rm -f "$old"; done
+  fi
+fi
 STATE="$DEST/.installed-packages"     # packages this installer put on the system
 installed() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q "install ok installed"; }
 # want NAME [OTHER NAME...]: install the first that works (newer Raspberry Pi OS
@@ -107,12 +133,20 @@ done
 cp "$SRC/data/roms/exile.zip" "$DEST/roms/" 2>/dev/null || true
 # 0.4: so does TKO Tommy
 cp "$SRC/data/roms/tkotommy.zip" "$DEST/roms/" 2>/dev/null || true
+# 0.4.4: and Kung Wow
+cp "$SRC/data/roms/kungwow.zip" "$DEST/roms/" 2>/dev/null || true
 rm -f "$DEST/roms/ringside.zip" "$DEST/snaps/ringside.png"   # its name in the 0.4 test builds
 # Exile's screenshot is ours, so always refresh it (r56); your own F12 screenshots in snapshot/ still take priority
-cp "$SRC/data/snaps/exile.png" "$SRC/data/snaps/tkotommy.png" "$DEST/snaps/" 2>/dev/null || true
+cp "$SRC/data/snaps/exile.png" "$SRC/data/snaps/tkotommy.png" "$SRC/data/snaps/kungwow.png" "$DEST/snaps/" 2>/dev/null || true
 rm -f "$DEST/snaps/exile.ppm"
 cp "$SRC/data/vantage.fnt" "$SRC/data/vantage-games.txt" "$SRC/data/vantage-snaps.txt" "$SRC/data/hiscore.dat" "$SRC/VANTAGE.DOC" "$DEST/"
 [ -e "$DEST/vantage.cfg" ] || cp "$SRC/data/vantage.cfg" "$DEST/"
+# 0.4.2: extra pad mappings for SELECT / START / GUIDE (yours to edit: never overwritten)
+[ -e "$DEST/gamecontrollerdb.txt" ] || cp "$SRC/data/gamecontrollerdb.txt" "$DEST/" 2>/dev/null || true
+# 0.4.2: joystick and buttons wired to the GPIO locations (yours to edit: never overwritten)
+[ -e "$DEST/gpio.cfg" ] || cp "$SRC/data/gpio.cfg" "$DEST/" 2>/dev/null || true
+cp "$SRC/data/gpio-config.html" "$SRC/data/remote.html" "$DEST/" 2>/dev/null || true
+cp "$SRC/data/vantage-backup.sh" "$DEST/" 2>/dev/null && chmod +x "$DEST/vantage-backup.sh"
 # upgrading from r5 or earlier: VSync now works and is on by default
 if [ -e "$DEST/vantage.cfg" ] && ! grep -q "VAntAGE 1\.13p1r\([6-9]\|[1-9][0-9]\)" "$DEST/vantage.cfg"; then
   sed -i 's/^vsync=no/vsync=yes/' "$DEST/vantage.cfg"
@@ -123,11 +157,13 @@ if [ $BUILD = 1 ]; then
   echo "== building from source (takes ~15-20 minutes on a Pi Zero)"
   rm -rf /tmp/vantage-build && cp -r "$SRC/source" /tmp/vantage-build
   EXTRA=""; [ "$ARCH" = armhf ] && grep -q "ARMv6\|armv6" /proc/cpuinfo && EXTRA="PI=1"
-  BUILD_LOG="$DEST/build.log"
+  sudo mkdir -p "$DEST/logs" && sudo chown "$USER_NAME": "$DEST/logs"
+  BUILD_LOG="$DEST/logs/build.log"
   JOBS="$(nproc)"
   echo "make -C /tmp/vantage-build -j$JOBS $EXTRA"
   if make -C /tmp/vantage-build -j"$JOBS" $EXTRA >"$BUILD_LOG" 2>&1; then
     cp /tmp/vantage-build/src/vantage /tmp/vantage-build/frontend/vantage-menu "$DEST/"
+    cp /tmp/vantage-build/gpio/vantage-gpio "$DEST/"
     echo "== build complete"
   else
     rc=$?
@@ -143,6 +179,28 @@ else
   fi
 fi
 chmod +x "$DEST/vantage" "$DEST/vantage-menu"
+
+# 0.4.2: the GPIO joystick service. It does nothing until gpio.cfg says enabled=yes.
+if [ -x "$DEST/vantage-gpio" ] && [ -d /run/systemd/system ]; then
+  sudo tee /etc/systemd/system/vantage-gpio.service >/dev/null <<EOT
+[Unit]
+Description=VAntAGE joystick and buttons on the GPIO locations
+After=systemd-modules-load.service
+
+[Service]
+ExecStartPre=-/sbin/modprobe uinput
+ExecStart=$DEST/vantage-gpio -c $DEST/gpio.cfg
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOT
+  sudo systemctl daemon-reload
+  sudo systemctl enable vantage-gpio.service >/dev/null 2>&1 || true
+  # a change to gpio.cfg on a reinstall takes effect now
+  sudo systemctl try-restart vantage-gpio.service 2>/dev/null || true
+fi
 
 # r33: the menu program was called vantage-fe before; tidy up an older install,
 # only now that the new menu is in place. If the old one started on boot, the
@@ -188,7 +246,7 @@ EOT
 fi
 
 # allow the menu's Reboot / Shut down items
-echo "$USER_NAME ALL=(root) NOPASSWD: /sbin/poweroff, /sbin/reboot, /usr/sbin/poweroff, /usr/sbin/reboot" | sudo tee /etc/sudoers.d/vantage-menu >/dev/null
+echo "$USER_NAME ALL=(root) NOPASSWD: /sbin/poweroff, /sbin/reboot, /usr/sbin/poweroff, /usr/sbin/reboot, /bin/systemctl restart vantage-gpio.service, /bin/systemctl stop vantage-gpio.service, /usr/bin/systemctl restart vantage-gpio.service, /usr/bin/systemctl stop vantage-gpio.service, /usr/bin/raspi-config, /usr/sbin/rfkill, /sbin/rfkill, /usr/bin/rfkill, /usr/bin/umount, /bin/umount, /usr/sbin/umount, /sbin/umount" | sudo tee /etc/sudoers.d/vantage-menu >/dev/null
 sudo chmod 440 /etc/sudoers.d/vantage-menu
 
 if [ $AUTOSTART = 1 ]; then
@@ -205,6 +263,8 @@ WorkingDirectory=$DEST
 ExecStart=$DEST/vantage-menu $DEST
 Restart=on-failure
 RestartSec=2
+# Exit to Linux (a clean exit): give tty1 back to the login prompt
+ExecStopPost=+/bin/sh -c '[ "\$SERVICE_RESULT" = success ] && systemctl --no-block start getty@tty1.service || true'
 TTYPath=/dev/tty1
 StandardInput=tty
 StandardOutput=journal

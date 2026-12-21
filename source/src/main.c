@@ -1,3 +1,4 @@
+#include <sys/stat.h>
 #include "main.h"
 #include "twk.h"
 #include "boards.h"
@@ -742,7 +743,11 @@ int main(int argc,char **argv)
       else
          finished=escpressed;
       if(vt_quit_requested()||(vt_maxframes&&frames>=vt_maxframes))
+      {
+         const char *rd=getenv("VANTAGE_RAMDUMP");   /* test hook: write main-CPU RAM e000-e7ff to a file at exit */
+         if(rd&&*rd&&!finished) { FILE *rf=fopen(rd,"wb"); if(rf) { fwrite(pBaseCode[0]+0xe000,1,0x800,rf); fclose(rf); } }
          finished=TRUE;
+      }
 
 
       {
@@ -1073,7 +1078,8 @@ void openlogfile(void)
 {
    if(logging)
    {
-      fLogFile=fopen("vantage.log","wt");
+      mkdir("logs",0755);   /* 0.4.6.6: logs live in the logs/ folder */
+      fLogFile=fopen("logs/vantage.log","wt");
       if(!fLogFile)
          logging=0;
       atexit(exitptn);

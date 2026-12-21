@@ -4,6 +4,7 @@
 #include	"keyasm.h"
 #include "globals.h"
 #include "control.h"
+#include <SDL.h>
 
 
 #define MAX_KEYS  256
@@ -202,12 +203,31 @@ void readkeys(pBYTE pInKeys)
    static BYTE typeamatic[NO_OF_KEYS];
    static BYTE typea[NO_OF_KEYS];
    int pulsed;
+   int holdesc;
 
 
    if(!playback)
       escpressed=0;
+   {  /* 0.4.2: BUTTON 1 + Down held for 3 s leaves the game.  It reads the merged key state, so it is the
+         same whatever the input is: a keyboard (Left Ctrl + Down), an encoder such as a PiTrackCoder Pico
+         with a CX-40 (which sends those same keys), or a USB pad or stick wired straight to the Pi. */
+      static Uint32 since[2];
+      int p;
+      holdesc=0;
+      for(p=0;p<2;p++)
+      {
+         if(!playback&&pInKeys[p?K_PL2_B1:K_PL1_B1]&&pInKeys[p?K_PL2_DOWN:K_PL1_DOWN])
+         {
+            Uint32 t=SDL_GetTicks();
+            if(!since[p]) since[p]=t|1;
+            else if(t-since[p]>=3000) holdesc=1;
+         }
+         else
+            since[p]=0;
+      }
+   }
 //non-auto repeating escape
-   if(pInKeys[K_ESCAPE])
+   if(pInKeys[K_ESCAPE]||holdesc)
    {
       if(!autorep[K_ESCAPE])
       {

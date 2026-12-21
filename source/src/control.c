@@ -11,6 +11,7 @@
 #include "globals.h"
 #include "nkeys.h"
 #include "control.h"
+#include "padroles.h"       /* 0.4.2: SELECT / START / GUIDE of a pad without joystick.cfg */
 
 extern BYTE lowkeys[NO_OF_KEYS+1];
 static BYTE joykeys[NO_OF_KEYS+1];
@@ -19,6 +20,7 @@ extern pINPUTS pInputs;
 #define MAXSTICKS 2
 static SDL_Joystick *sticks[MAXSTICKS];
 static int nosticks;
+static PadRoles roles[MAXSTICKS];   /* 0.4.2 */
 #define DEADZONE 12000
 
 /* default joystick setup (same as the DOS version) */
@@ -98,12 +100,14 @@ static void keystate(int k, int on)
    older SDL, such as Raspberry Pi OS Buster (SDL 2.0.9). */
 static int (*p_attach)(int, int, int, int);
 static int (*p_setbtn)(SDL_Joystick *, int, Uint8);
+static int (*p_setaxis)(SDL_Joystick *, int, Sint16);   /* 0.4.2: button 16 in the test spec pulls the stick down */
 static void vjoy_attach(void)
 {
    void *lib = SDL_LoadObject("libSDL2-2.0.so.0");
    if (!lib) return;
    p_attach = (int (*)(int, int, int, int))SDL_LoadFunction(lib, "SDL_JoystickAttachVirtual");
    p_setbtn = (int (*)(SDL_Joystick *, int, Uint8))SDL_LoadFunction(lib, "SDL_JoystickSetVirtualButton");
+   p_setaxis = (int (*)(SDL_Joystick *, int, Sint16))SDL_LoadFunction(lib, "SDL_JoystickSetVirtualAxis");
    if (p_attach && p_setbtn) p_attach(SDL_JOYSTICK_TYPE_GAMECONTROLLER, 2, 16, 1);
    else p_setbtn = NULL;
 }
@@ -114,18 +118,19 @@ static void vjoy_tick(void)
    static long frame;
    static const char *spec;
    const char *p;
-   int b, down[16];
+   int b, down[17];
    if (!spec && !(spec = getenv("VANTAGE_VJOY"))) return;
    if (!nosticks || !p_setbtn) return;
    frame++;
    memset(down, 0, sizeof down);
    for (p = spec; *p; ) {
       long at = 0, len = 0; int btn = -1;
-      if (sscanf(p, "%ld:%d:%ld", &at, &btn, &len) == 3 && btn >= 0 && btn < 16 && frame >= at && frame < at + len) down[btn] = 1;
+      if (sscanf(p, "%ld:%d:%ld", &at, &btn, &len) == 3 && btn >= 0 && btn < 17 && frame >= at && frame < at + len) down[btn] = 1;
       while (*p && *p != ',') p++;
       if (*p == ',') p++;
    }
    if (p_setbtn) for (b = 0; b < 16; b++) p_setbtn(sticks[0], b, down[b]);
+   if (p_setaxis) p_setaxis(sticks[0], 1, down[16] ? 32767 : 0);
    }
 }
 
@@ -147,6 +152,9 @@ void checkcontroller(void)
          loginfo("Joystick %d: %s (%d axes, %d hats, %d buttons)", nosticks,
                  SDL_JoystickName(sticks[nosticks]), SDL_JoystickNumAxes(sticks[nosticks]),
                  SDL_JoystickNumHats(sticks[nosticks]), SDL_JoystickNumButtons(sticks[nosticks]));
+         padroles(sticks[nosticks], &roles[nosticks]);
+         loginfo("Joystick %d: default SELECT = %d, START = %d, GUIDE = %d (-1: none)", nosticks,
+                 roles[nosticks].back, roles[nosticks].start, roles[nosticks].guide);
          nosticks++;
       }
    }
@@ -264,13 +272,18 @@ void handlejoystick(void)
          if (b < nb && SDL_JoystickGetButton(j, b)) JOYSET(idx)
          else JOYCLEAR(idx)
       }
-      /* r27: without joystick.cfg, START + SELECT (buttons 9 + 8 on most
-         pads) held together leave the game, as in the menu */
-      if (!GameHasSetJoy && nb > 9 && SDL_JoystickGetButton(j, 9) && SDL_JoystickGetButton(j, 8)) exitcombo = 1;
+      /* r27: without joystick.cfg, START + SELECT held together leave the game, as in the menu.
+         0.4.2: which buttons those are comes from SDL's pad database (padroles.h), not fixed numbers;
+         a GUIDE / home button alone leaves too */
+      if (!GameHasSetJoy) {
+         int bk = roles[s].back, st = roles[s].start, gd = roles[s].guide;
+         if (bk >= 0 && st >= 0 && bk < nb && st < nb && SDL_JoystickGetButton(j, bk) && SDL_JoystickGetButton(j, st)) exitcombo = 1;
+         if (gd >= 0 && gd < nb && SDL_JoystickGetButton(j, gd)) exitcombo = 1;
+      }
    }
-   if (gcfg_on)
+   if (gcfg_on) {
       for (s = 0; s < (int)(sizeof gkeys / sizeof gkeys[0]); s++) keystate(gkeys[s], gwant[gkeys[s]]);
-   else if (exitcombo || exit_by_combo) {
+   } else if (exitcombo || exit_by_combo) {
       keystate(K_ESCAPE, exitcombo);
       exit_by_combo = exitcombo;
    }

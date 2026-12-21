@@ -1,31 +1,29 @@
-# pi-VAntAGE 0.4.1: VAntAGE for Raspberry Pi
+# pi-VAntAGE 0.5: VAntAGE for Raspberry Pi
 
-**0.4.1 installation:** this package builds the emulator and menu from source on the Pi. Allow approximately 15–20 minutes on a Pi Zero.
+**0.5 installation:** this package builds the emulator and menu from source on the Pi (no prebuilt programs are included). Allow approximately 15–20 minutes on a Pi Zero. `./install.sh --pcbuild` makes a PC build as well, only when asked.
 
-**New in 0.4.1:** a gamepad now works for leaving a game or reaching the System menu straight after a fresh install, with no setup.
+**New in 0.5** (since 0.4.1; see `RELEASE-HISTORY.md`): *Kung Wow*, a third original game, with a two-player drop-in and an attract mode; the joystick and buttons can be wired straight to the GPIO locations, with an on-screen setup, keymap profiles, a shift key and an Input test; a gamepad works with no setup (SELECT + START or GUIDE leaves a game); *System > Remote access*, an HTTPS page on the local network (PIN, private addresses only) for screen captures, ROM sets, backups, logs and the GPIO setup; a Wi-Fi symbol on the main screen, *Wi-Fi on / off* and *Raspberry Pi settings (raspi-config)* in the System menu; a screensaver that can switch the display off; menu sounds and an overall *System volume* (0 to 11); logs and diagnostics written automatically to `logs/`; safe ejecting of USB sticks; and a backup and restore of settings in the System menu.
 
-Hold **SELECT + START** together (found by name, so it works on any pad SDL knows), or hold **B1 + Down for 3 seconds** from any input: a USB pad or stick, a keyboard, or a keyboard encoder such with a CX-40, even with only one button.
-
-The first time the menu starts with a pad connected it says what the defaults are and offers the button setup. *System > Reset joystick settings* now gives a completely clean start for trying another pad. See *Default buttons*, below.
+**Also in 0.5:** a gamepad now works for leaving a game or reaching the System menu straight after a fresh install, with no setup. Hold **SELECT + START** together (found by name, so it works on any pad SDL knows), or hold **B1 + Down for 3 seconds** from any input: a USB pad or stick, a keyboard, or a keyboard encoder such as a PiTrackCoder Pico with a CX-40, even with only one button. The first time the menu starts with a pad connected it says what the defaults are and offers the button setup. *System > Reset joystick settings* now gives a completely clean start for trying another pad. See *Default buttons*, below.
 
 
 - **pi-VAntAGE:** a Raspberry Pi port of VAntAGE (the Vertical ANTiquated Arcade Game Emulator), the DOS emulator Brian Lewis created in 2001. It's built from VAntAGE 1.13p1, a later update by a contributor, moved from DOS to Linux and SDL2.
 - **Raspberry Pi Zero / Zero W:** the target (ARM1176, ARMv6); it also runs on any other Pi or Linux PC.
-- **92 supported games** with a joystick-driven game menu, including two original games written for this port: **Exile** and **TKO Tommy**.
-- **ROMs are not included**, except those of the two original games (`data/roms/exile.zip` and `data/roms/tkotommy.zip`, source in `source/exile/` and `source/tkotommy/`). VAntAGE's licence (VANTAGE.DOC) allows non-commercial distribution with source and without ROMs or other copyrighted material.
-- **Release name:** 0.4.1, a small update to 0.4. The only official public releases before it are 0.1, 0.2 and 0.4. Version 0.3 was for internal use only and was never publicly released. 0.1 was the first release as a project of its own, after 62 test builds (r1 to r62, listed in `RELEASE-HISTORY.md`). Set in `source/src/version.h` and shown at the top right of the menu and by `vantage -listgames`.
+- **93 supported games** with a joystick-driven game menu, including three original games written for this port: **Exile**, **TKO Tommy** and **Kung Wow**.
+- **ROMs are not included**, except those of the three original games (`data/roms/exile.zip`, `data/roms/tkotommy.zip` and `data/roms/kungwow.zip`, source in `source/exile/`, `source/tkotommy/` and `source/kungwow/`). VAntAGE's licence (VANTAGE.DOC) allows non-commercial distribution with source and without ROMs or other copyrighted material.
+- **Release name:** 0.5. The only official public releases before it are 0.1, 0.2, 0.4 and 0.4.1. Version 0.3 was for internal use only and was never publicly released. 0.1 was the first release as a project of its own, after 62 test builds (r1 to r62, listed in `RELEASE-HISTORY.md`). Set in `source/src/version.h` and shown at the top right of the menu and by `vantage -listgames`.
 
 ## Contents
 
 | Path | What it is |
 |---|---|
 | `install.sh` | Installer: puts everything in `/opt/vantage` and can start the menu on boot. |
-| `bin/vantage`, `bin/vantage-menu` | Prebuilt emulator and menu for 32-bit Raspberry Pi OS (armhf, ARMv6 hard-float). |
+| `bin/` | Empty on purpose: `./install.sh` builds the emulator, menu and GPIO service from source on the Pi. `./install.sh --pcbuild` makes a PC build in `bin-pc/` without installing it. |
 | `data/` | Folder layout, font, default `vantage.cfg`, game catalogue, and the ROM sets of Exile and TKO Tommy. |
-| `source/` | Source of the emulator (`src/`), the menu (`frontend/`), Exile (`exile/`) and TKO Tommy (`tkotommy/`). |
+| `source/` | Source of the emulator (`src/`), the menu (`frontend/`), Exile (`exile/`), TKO Tommy (`tkotommy/`) and Kung Wow (`kungwow/`). |
 | `announcement/` | Announcement PDF file for the 0.4 pi-VAntAGE release and the two new games created for pi-VAntAGE - Exile and TKO Tommy. |
 | `VANTAGE.DOC` | The original VAntAGE documentation and licence. It must stay with the program. |
-| `source/exile/COPYING`, `source/tkotommy/COPYING` | The GNU GPL, version 3, which Exile and TKO Tommy are released under. |
+| `source/exile/COPYING`, `source/tkotommy/COPYING`, `source/kungwow/COPYING` | The GNU GPL, version 3, which Exile, TKO Tommy and Kung Wow are released under. |
 | `web/exile.html` | Exile in a web browser: one self-contained page to download and open, online or off. See `web/README.md`. |
 | `RELEASE-HISTORY.md` | What each release of the port changed. |
 
@@ -61,7 +59,7 @@ For the selected game it shows:
 
 - **Tabs:**
   - *Ready to play*: ROMs present and verified, plus Exile and TKO Tommy.
-  - *All supported*: all 92.
+  - *All supported*: all 93.
   - *Roadmap*: games not emulated yet.
 - **Portrait layout:** set *Monitor rotation* to 90 or 270.
 
@@ -144,9 +142,14 @@ The setup is saved in `/opt/vantage/joystick.cfg` and used in the menu and every
 - *Emulator settings (vantage.cfg)* (below).
 - *Pixel-perfect scaling* (below).
 - *Scanlines, all games* and *Attract sound, all games* (a game's own option overrides them).
-- *Screensaver*: off, or after 1–60 idle minutes (10 by default), as a slideshow, a dimmed menu or a blank screen.
+- *Screensaver*: off, or after 1–60 idle minutes (10 by default), as a slideshow, a dimmed menu, a blank screen, or *display off (sleep)*, which turns the video output off so the monitor goes to standby; any pad button, stick move or key wakes it (that first press is used up and doesn't select anything). Sleep mode works in the menu only; in a game the emulator's own attract mode carries on.
+- *System volume* (0 to 11, 4 by default): the overall volume of the menu sounds and of every game. B1 steps it up and 11 goes round to 0, which is mute. Every step is a fixed number of decibels, so the steps sound even: 6 dB per step below 4 and 1.5 dB per step above it. 4 is the loudness of earlier versions, and 11 is about three times as loud, one louder than 10. Each game's own *Volume* (0 to 15, in Emulator settings > Sound) still works and is applied on top of it. It is a software volume, so it behaves the same on HDMI, the headphone jack and a USB sound card. Kept as `sysvol=` in the menu's settings file.
+- *Menu sounds* (on by default): a very soft click when the game list moves (a fast scroll gives a gentle patter) and a faint "pew", like a shot in Space Invaders or Galaga, when a game starts. The two sounds are made by the menu itself, no sound files. The sound device is opened with the menu's screen and closed before a game starts, so it never competes with the game. If no sound device can be opened the menu stays silent and says so once in `logs/vantage-menu.log`. Turn it off here, or with `menusound=0` in the menu's settings file.
+- *Eject USB stick*: syncs and unmounts every USB stick that is mounted under `/media`, `/mnt` or `/run/media`, then says when it is safe to unplug. The menu also does this by itself every time it starts, so a stick you mounted by hand on the command line is safe to pull once the menu is running (set `VANTAGE_NO_USB_UNMOUNT=1` to turn the start-up unmount off). A stick that holds files the menu itself uses (the ROM folder, `/opt/vantage` and so on) is left mounted, and one that is busy is never forced: the menu says so on screen and in `logs/vantage-menu.log`, and you should not pull it. The SD card and the system's own mounts are never touched. Needs `./install.sh` to have been run once from 0.4.6.10 on (it allows `umount` in sudoers).
 - *Hide launch screen* (on by default): keeps the screen black while a game starts and ends instead of showing the console. The emulator's messages then go to `vantage-last.log` (or the journal with autostart). Add `quiet` to `cmdline.txt` to hide kernel messages too.
 - *Auto screenshots*, *Download / Make screenshots for all games*.
+- *Wi-Fi: on / off*: turns the Pi's Wi-Fi off or on (`rfkill`); asks first before turning it off, and a network cable keeps working. Useful on a Pi Zero cabinet that doesn't need the network while playing.
+- *Raspberry Pi settings (raspi-config)*: opens `raspi-config` on the screen (Wi-Fi setup, locale, interface options and so on). The pad drives it (Up/Down/Left/Right move, B1 = Enter, B2 or Coin = Esc, Start = Tab to reach the buttons); typing a Wi-Fi name or password still needs a USB keyboard. Choose *Finish* to come back to the menu. Both items need `./install.sh` to have been run once from 0.4.6 on, which allows them in sudoers.
 - *Kiosk mode* (below).
 - *Exit to Linux*, *Reboot*, *Shut down*.
 
@@ -191,11 +194,59 @@ For a cabinet that others play: settings are locked so nothing can be changed by
 
 ## Logs and troubleshooting
 
-All in `/opt/vantage`:
+All in `/opt/vantage/logs` (older versions kept them elsewhere; they are moved there the first time the menu starts):
 - `vantage-menu.log`: each menu start, the pads found with their default SELECT / START / GUIDE and GUID, every game launched and how it ended, the screen being taken back after each game, and why the menu stopped, with a backtrace if it crashed. Rotated to `.old` past 1 MB.
-- `vantage-last.log`: what the emulator printed during the last game (written when the menu was started from a shell with *Hide launch screen* on).
+- `vantage-last.log` (and `vantage-last.log.old`, the game before): what the emulator printed during the last game, always written, also under autostart (except with *Hide launch screen* off from a terminal, where it stays on screen).
+- Written by the menu on its own, so nobody has to run `systemctl` or `journalctl` by hand: `system-info.txt` (the Pi, OS, kernel, boot line, `config.txt`, the service file, throttling, Wi-Fi, USB and pads; refreshed at each menu start, the one before kept as `system-info.txt.old`), `journal.txt` (the last 300 journal lines of the menu service, refreshed after every game), `kernel.txt` (the last 150 kernel messages: USB, pad, Wi-Fi and under-voltage events) and `journal-prevboot.txt` (the service journal from the boot before). The menu log also gets a `health` line before and after each game: CPU temperature and the Pi's throttle flags (under-voltage shows up there). No Wi-Fi name, password or remote-access PIN is written to any of them.
+- `download.log` (screenshot downloads), `build.log` (the last `install.sh` build) and `vantage.log` (the emulator's own log, when `log=yes`).
 
-If the menu drops back to the command line it says why on the terminal. To report a problem, copy both logs before playing again: `cp /opt/vantage/vantage-*.log ~/`. With autostart, see also `journalctl -u vantage-menu -b`.
+The whole folder is also on the Remote access page (*System > Remote access*, section *Logs*): view a log in the browser, download it, or clear it. Every file list on the page now shows each file's date and time.
+
+The pad has the same guard (a button press in the first 0.8 s after the screen opens is ignored: `pad button N ignored`). For 5 seconds after the screen opens the menu log also lists every key and pad button event (`input: ...`), and each time the System menu opens it says which input opened it (`System menu opened; the last input was: ...`).
+
+If a keyboard press is ignored because it came within a second of the screen opening (a key still held down from the command line or from a game), the menu log says so (`key Return ignored: ...`).
+
+If the menu drops back to the command line it says why on the terminal. To report a problem, copy the logs before playing again: `cp /opt/vantage/logs/* ~/`, or download them from the Remote access page. With autostart, see also `journalctl -u vantage-menu -b`.
+
+### Hiding System menu items you don't use
+
+The System menu has a lot of items, and most people use only a few. In the System menu press **Left** on an item to hide it; a confirmation asks first (the default answer is *No*). Your trimmed menu is kept (in `menu-hidden.cfg`) and is the menu from then on. To bring items back, **hold Up and press B1** in the System menu: it lists every item as *Shown* or *Hidden*, B1 switches one on or off, and *Show all items again* restores the full menu. The footer reminds you how many are hidden. *Return to games* can't be hidden. Any menu too long for the screen scrolls with Up and Down.
+
+## Joystick and buttons on the GPIO locations
+
+New in 0.5: an arcade stick and buttons can be wired straight to the Pi Zero's GPIO header, with no USB encoder. `vantage-gpio` reads the switches and sends the same keys a PiCoder-type encoder does (see *In-game controls*, below) through a virtual keyboard, so the menu and every game treat it as a keyboard. Everything that works with an encoder works the same here, including **B1 + Down held for 3 seconds** to leave a game, which makes a one-button stick usable.
+
+![GPIO location map: the default locations](docs/gpio-map.png)
+
+**Location map and configurator:** open `/opt/vantage/gpio-config.html` (also in `data/`) in any web browser on another computer, with no network needed. It shows the Pi's 40-location header with every location marked, lets you click a location (or use the drop-downs) to give each function its GPIO, and writes the `gpio.cfg` text to paste into `/opt/vantage/gpio.cfg`, with the matching `config.txt` line if one is needed. The picture above is the default layout.
+
+**Setting the locations on the Pi itself:** in the menu choose *System > Set up the GPIO locations*. The screen shows the Pi's 40-location header, drawn to fit any screen shape (4:3 CRTs included), and the list of functions. Pick a function (Up/Down), press B1, move around the header and press B1 on the location you wired it to. Left clears a function. Power, ground and reserved locations are refused, and so is a location already given to another function. *Use the default locations* restores the layout above, *Save* writes `gpio.cfg` (the `enabled=` choice is kept), and *Input test* checks the switches: touch a test lead from a GND location to a GPIO location (or press a switch) and the function set to that location lights up on screen and the location is circled on the header. A location that has no function still shows ("GPIO19 (location 35): no function"), and if nothing is seen for five seconds the screen says what to check. The test never times out, so there is time to attach instruments: it ends only when you press a keyboard Esc, Backspace or Q, press the USB joystick's **Start** button, or hold the GPIO **P1 Coin and P1 Start** together for 0.7 seconds. No other button ends it (Coin/Select stays free, so Coin + Up still takes a screen capture). It tests the locations as they are on screen, saved or not, and the GPIO service stops sending keys while it is open, so shift keys don't get in the way; it works even when the GPIO controls are switched off.
+
+**Remote access from a browser (files and GPIO setup).** *System > Remote access* serves a page over HTTPS on your local network while that screen is open: the Pi shows an address such as `https://192.168.1.50:8443` and a 6-digit PIN. Open the address on a phone or computer on the same network (the browser warns once about the Pi's self-signed certificate; the screen shows the start of its fingerprint to check it against), type the PIN, and you can:
+
+- **Screen captures:** thumbnails of the pictures in `capture/` (Coin + Up). Click one for a larger view that fills the window (click the picture again for actual size; Left/Right or the arrows move between captures; the X in the corner or Esc closes it). You can also download and delete them.
+- **ROM sets:** list, download, add (drag and drop one or more `.zip` files) and delete the zips in your ROM folder. An upload is checked to be a zip, is kept under a temporary name until it has all arrived, and refuses to fill the card. The game list updates when you close the screen.
+- **Sample sets:** list, download, add and delete the `.zip` sample sets that some games need, in the samples folder (`sounds/`, or whatever `samples=` says in `vantage.cfg`). Unzipped sample folders are listed but not changed.
+- **Logs:** the files in `logs/`: view one in a new browser tab, download it, or delete (clear) it. Nothing can be uploaded there.
+- **Settings backups:** list, download, add and delete the `.tar.gz` backups in `backups/`, so a backup can be copied off the Pi or put back on it. Restoring one is still done on the Pi, in *System > Back up / restore settings*.
+- **GPIO locations:** the configurator from `gpio-config.html`, with **Load from Pi** and **Save to Pi**. Saving never switches GPIO on or off: that stays in *System > Player controls*.
+
+Everything needs the PIN. Only computers on your own network are answered (private addresses; nothing is reachable from the internet), five wrong PINs shut the login until the screen is closed and opened again, logins end when the screen is closed, and nothing is served at all while the screen is closed. The certificate is made once on the Pi (`web-cert.pem`, `web-key.pem` in `/opt/vantage`). The hidden shortcut still works on the GPIO setup screen: **Shift+W** on a keyboard, or **Start three times quickly** on a pad, opens the same Remote access screen.
+
+**Shift key and shifted keys:** a switch wired to the Pi can have a second job. In *System > Set up the GPIO locations* the top row, **Shift key**, picks which switch is the shift key (P1 Start, say; any function will do). Each function row then has a third column, **Shifted**: press Right on a row, then B1, to choose the key it sends while the shift switch is held (Esc, Enter, Tab, P, F3, F1 to F12, Space, Backspace, the arrows, Left Ctrl, Left Alt, 0 to 9, Y or N). So "shift + P1 Coin = Esc" is: Shift key = P1 Start, P1 Coin's Shifted = Esc. While the shift switch is held it sends nothing itself; let go of it with no other switch pressed and it sends its own key as a short tap, so Start still starts. A switch with no shifted key sends nothing while shift is held. Left in the shifted column goes back to the location column. The same choices are on the browser configurator, and in `gpio.cfg` they are the lines `shift=p1_start` and `shift_p1_coin=esc`. Changes in `gpio.cfg` take effect within a moment, with no restart.
+
+**Keymap profiles:** *System > Set up the GPIO locations > Profiles...* saves the current locations, shift switch and shifted keys under a name you type on the on-screen keyboard (the same one used to rename games), loads a saved profile back into the screen (then *Save* makes it the keymap in use), or deletes one. *Set a game's profile...* picks a profile for each game: that game uses it while it runs and every other game uses the keymap saved from the GPIO screen. Profiles are plain files, `gpio-profiles/NAME.cfg`; the per-game choices are in `gpio-games.cfg` (`rom=Name`). While a game with a profile runs, the menu puts the profile's name in `gpio-override` and removes it when the game ends.
+
+**Keeping your settings.** Reinstalling or updating never overwrites `gpio.cfg`, `gpio-profiles/`, `gpio-games.cfg`, `joystick.cfg`, `joypads/`, `keys/`, `hi/` (high scores) or your ROMs. *System > Back up / restore* writes your settings, keymaps, profiles, pad setups, high scores (and, if you choose, the ROMs) to one `vantage-backup-DATE.tar.gz`, in `/opt/vantage/backups/` or on a USB drive that is plugged in, and puts one back (the current settings are saved first). `install.sh` also makes `vantage-backup-pre-update-DATE.tar.gz` in `backups/` before every update, keeping the newest five. For a new SD card, install pi-VAntAGE and restore the backup from the menu (copy the file over first). The same thing from a shell: `/opt/vantage/vantage-backup.sh backup FILE.tar.gz [--roms]` and `restore FILE.tar.gz`.
+
+**Before you wire:** the locations are 3.3 V only (the GPIO setup screen and its web page ask you to confirm that nothing is connected to a 5V location before every save). Each socket column also carries power locations (5 V on locations 2 and 4, 3.3 V on locations 1 and 17): leave those unconnected, and never connect a switch between a GPIO and a power location. Confirm every location number against your board's silkscreen or a pinout chart before connecting, and check continuity with a meter before powering up.
+
+1. Wire each switch between its GPIO location and a ground location. The Pi's own pull-up resistors are used. The locations are 3.3 V only; never connect 5 V.
+2. `/opt/vantage/gpio.cfg` ships with the default locations below already filled in, so if you wire to that layout there is nothing to edit. To use other locations, change the numbers (they are BCM GPIO numbers, not header location numbers) with the configurator or by hand.
+3. Check the wiring: `sudo /opt/vantage/vantage-gpio -c /opt/vantage/gpio.cfg -test`, then press each switch and see which one it reports.
+4. Switch it on in the menu: *System > Player controls* toggles between **USB (the default)** and **GPIO keyboard / joystick**. The choice is the `enabled=` line in `gpio.cfg` and is kept across reboots. (Or by hand: `sudo systemctl restart vantage-gpio`.) USB pads and keyboards keep working while GPIO is on; the option only turns the GPIO stick and buttons on or off.
+
+Default locations are laid out for an easy harness: **player 1 uses only the even header locations (the right-hand column) and player 2 only the odd locations (the left-hand column)**, so one single-row 20-way socket on a column is a complete player, and a second socket adds player 2. Player 1: UP GPIO18 (location 12), DOWN GPIO23 (16), LEFT GPIO24 (18), RIGHT GPIO25 (22), B1 GPIO8 (24), B2 GPIO7 (26), B3 GPIO12 (32), START GPIO16 (36), COIN GPIO20 (38); GPIO21 (40) is spare. Player 2: UP GPIO17 (11), DOWN GPIO27 (13), LEFT GPIO22 (15), RIGHT GPIO10 (19), B1 GPIO9 (21), B2 GPIO11 (23), B3 GPIO5 (29), START GPIO6 (31), COIN GPIO13 (33); GPIO4, 19 and 26 are spare. Return each player's switches to a GND location on the same column (even: 6, 14, 20, 30, 34; odd: 9, 25, 39) and leave the 3V3 and 5V locations on the socket unwired. Avoid GPIO 14 and 15 (the serial console) and 2 and 3 (fixed pull-ups). Trackballs are not supported this way. If `journalctl -u vantage-gpio` says the kernel can't switch the pull-ups on, it prints a `gpio=...=ip,pu` line to put in `/boot/firmware/config.txt` (or `/boot/config.txt`), then reboot; `vantage-gpio -pullline` prints the same line. `gpio.cfg` is yours: reinstalling never overwrites it. Not tested on real hardware yet.
 
 ## In-game controls
 
@@ -267,6 +318,7 @@ High score tables are kept between sessions, through reboots and power cuts. The
 - 16-bit output from every sound chip (SN76496, AY-3-8910, YM2203, the Galaxian tone generator), where the original cut them to 7 or 8 bits.
 - Smooth rate conversion for samples, wavetables and streams, and a proper filter to the device's 48 kHz.
 - Steady pitch, DC blocking, an optional cabinet low-pass (`soundfilter`) and soft limiting.
+- An overall system volume from 0 to 11 (*System > System volume*, 4 by default), applied in the mixer ahead of the soft limiter, on top of each game's own 0 to 15 volume.
 - Original-hardware fixes: Konami's RC filters (Frogger, Scramble, Super Cobra, Amidar), the AY's real volume curve, the Galaxian/Moon Cresta waveform, and the 1943/Gunsmoke FM channels.
 
 The mixer uses about 1–2% of a Pi Zero's CPU.
@@ -305,7 +357,7 @@ Measured on a Pi Zero, Galaga runs at 58.70 frames/s against its 58.80 target.
 - **Whole-game check:** every game with an available ROM set (79) was run for 2,400 frames of scripted play and is **pixel-identical** to a build using the original MZ80 core, on x86 and on ARMv6. AddressSanitizer runs found and fixed five latent driver bugs without changing the picture.
 - **Prebuilt binaries:** cross-compiled with zig for the ARM1176 (VFPv2) against Raspberry Pi OS Buster's libraries (glibc 2.28, SDL 2.0.9), so they also run on Bullseye and Bookworm. If they don't run on your system, use `./install.sh --build`.
 
-## Supported games (92)
+## Supported games (93)
 
 "Verified" means pixel-identical to DOS VAntAGE 1.13p1 over the scripted test. The 11 "not yet tested" sets couldn't be checked for lack of a ROM set; they run the same driver code as under DOS.
 
@@ -394,6 +446,7 @@ Measured on a Pi Zero, Galaga runs at 58.70 frames/s against its 58.80 target.
 | `theglob` | The Glob |  | Verified |
 | `tdpgal` | Triple Draw Poker |  | Not yet tested |
 | `tkotommy` | TKO Tommy (original game for this port, 2026) |  | Included, tested |
+| `kungwow` | Kung Wow (original game for this port, 2026) |  | Included |
 | `triplep` | Triple Punch |  | Verified |
 | `turtles` | Turtles |  | Verified |
 | `uniwars` | UniWar S | galaxian | Verified |
@@ -456,6 +509,22 @@ Escaping through the tunnel earns neither; you keep only the points already scor
 - **High scores:** a top-10 table with 3 initials (up/down change the letter, button 1 or right moves on, button 2 or left goes back), kept in `hi/exile.hi` and shown in the menu.
 - **Hardware note:** Exile uses the Scramble board as it is, except that this port draws its enemy shells 2×3 pixels (Scramble draws single pixels) so they stay visible on a modern screen.
 - **Rebuilding the ROM set:** in `source/exile/`, `python3 build.py exile` assembles `exile.asm` (main CPU) and `sound.asm` (sound CPU) with `z80asm` and draws the graphics and colour PROM with `build_gfx.py` (the title logo comes from `logo.py`, the intermissions from `cutgen.py`); zip the files in `exile/` as `exile.zip`.
+
+## Kung Wow
+
+An original kung-fu fighting game for the 1943 board (new in 0.5), in the genre of the classic one-on-one fighters but with its own characters, art, moves and code (no ROM or code of any earlier game is used). Chosen Two, in white, fights a ladder of twelve opponents in front of six backdrops; after the twelfth the ladder starts again, faster and harder, with shorter warnings. Each opponent has his own weapon, moves and a weakness (shown on the card before the bout).
+
+- **To play:** pick it in the menu, or run `vantage kungwow`. Free play by default; switch it off in the DIP settings to use coins. Three lives; health bars at the top, green for Chosen and red for the opponent.
+- **Joystick:** left / right walk, up jumps (hold left or right to jump that way), down ducks.
+- **Button 1 / 2:** punch / kick. Forward + button is a high blow, button alone is middle height, down + button is low (a low kick is a sweep). In the air, button 2 is a flying kick and button 1 an air punch.
+- **The ladder:** 1 Limp Lo (pole), 2 Kow Toe (darts, nunchaku), 3 Wee Wee (high jumps, dive kicks), 4 Wing Zho (sword charge), 5 Iron Klaw (axe, ground stomp), 6 Evil Debbie (floats, throws stars, fan gust), 7 Big Bao (belly charge), 8 Shadow Shu (vanishes in smoke, stars), 9 Gong Bong (floating monk, rings along the floor), 10 Fu Chew (chain whip that pulls you in), 11 Lin Lin (spin slash, flying kicks), 12 Yoo Son Ofaa (a bit of everything).
+- **Rounds:** each bout is best of three: win two rounds to move on. The screen says who won each round ("CHOSEN WON", "LIMP LO WON"). If an opponent takes two rounds, Chosen loses a life and the bout starts again.
+- **Scoring:** points for each blow, 1,000 for a win, 100 for every eighth of Chosen's health left, and 2,000 if he wasn't touched.
+- **Two players (drop-in):** a second USB stick (or the second GPIO set) plays player 2. Press **Start 2** at any time during a game, on the title page or during a bout, and player 2 drops in as a random one of the twelve fighters, with that fighter's own reach, speed and toughness (no ladder bonus). The bout is best of three rounds. If Chosen wins, the ladder goes on from where it was (the score counts as usual); if player 2 wins, Chosen loses a life, as in any lost bout, and the ladder goes on. Start 2 on the title page starts a game that opens with such a bout. With coins it costs a credit (two on the title page); coins now count during a game too.
+- **Player 2's controls:** the stick walks towards or away from Chosen (player 2 stands on the right, so *left* walks towards him), up jumps, down ducks, button 1 punches, button 2 kicks, and **button 3** is the fighter's special move: B3 alone, Down + B3 and Forward + B3 each pick one of the fighter's own moves (darts, charge, belly charge, stars, rings, whips, spin, stomp, float or gust; Limp Lo and Wee Wee have none), with a short pause between specials. Chosen has no special move.
+- **Attract mode:** after about 11 seconds on the title page, the computer plays Chosen Two in one round against one of the first eight opponents (with a DEMO label under the fight), then returns to the title page, and it repeats. A coin or START ends it at once (START then begins a game as usual, if there is a credit or free play). It plays like TKO Tommy's: it walks in, strikes, backs off and jumps, well but not perfectly, so it can win or lose. Its sounds follow the *Attract sound* option, as in the other games.
+- **Not in this version yet:** initials entry and a saved high-score table, and music.
+- **Rebuilding the ROM set:** in `source/kungwow/`, `python3 build.py <folder>` draws the graphics and colour PROMs (`fighters.py`, `scenes.py`, `kwart.py`), assembles `kungwow.asm` (main CPU; the fight engine is `fight.inc`, the opponents' scripts and special moves are `ai.inc` and `scripts.inc`) and `sound.asm` with `z80asm`, and writes `<folder>.zip`.
 
 ## TKO Tommy
 
@@ -539,7 +608,7 @@ To add a game, write a driver in `source/src` like the existing ones, add it to 
 ## Building by hand
 
 ```
-sudo apt install build-essential libsdl2-dev zlib1g-dev
+sudo apt install build-essential libsdl2-dev zlib1g-dev libssl-dev
 cd source && make PI=1      # PI=1 = ARM1176 tuning for Pi Zero / Pi 1; omit elsewhere
 ```
 
@@ -551,6 +620,7 @@ This builds `src/vantage` and `frontend/vantage-menu`. Copy both into `/opt/vant
 - **The browser player** (`web/`) is part of pi-VAntAGE and stays under the VAntAGE licence, since it compiles in the emulator's Z80 core; the Exile ROM set inside it is GPL.
 - **Exile** (`source/exile/` and its ROM set, `data/roms/exile.zip`) is free software under the GNU General Public License, version 3 or later, © 2026 TomServo. The licence text is in `source/exile/COPYING`, every Exile source file starts with the GPL notice, and the title page carries the copyright line.
 - **TKO Tommy** (`source/tkotommy/` and its ROM set, `data/roms/tkotommy.zip`) is likewise GPL-3.0-or-later, © 2026 TomServo, with the licence text in `source/tkotommy/COPYING`. All its characters and art are original.
+- **Kung Wow** (`source/kungwow/` and its ROM set, `data/roms/kungwow.zip`) is likewise GPL-3.0-or-later, © 2026 TomServo, with the licence text in `source/kungwow/COPYING`. All its characters and art are original.
 
 ## Credits
 
@@ -559,3 +629,4 @@ This builds `src/vantage` and `frontend/vantage-menu`. Copy both into `/opt/vant
 - **Menu trivia:** years and makers from the [MAME 2003-Plus](https://github.com/libretro/mame2003-plus-libretro) metadata; production figures and facts from Wikipedia, The Strong National Museum of Play, the International Arcade Museum, EBSCO Research Starters, the Video Game Sales Wiki and Tri-Billiards' arcade list (sources per figure in `frontend/gen_trivia.py`).
 - **Players, joystick and button names:** the [controls.dat](http://controls.arcadecontrols.com) project (SirPoonga and contributors, 0.141.1) via [yo1dog/controls-dat-json](https://github.com/yo1dog/controls-dat-json).
 - **Downloaded screenshots:** [libretro-thumbnails](https://github.com/libretro-thumbnails) and the [Arcade Database](https://adb.arcadeitalia.net) by motoschifo. The pictures belong to their owners and are fetched to your Pi on request; none are included.
+- **GPIO location assignment and keymap profiles:** the GPIO assignment screen and the saving and loading of keymap profiles were inspired by the [Picoder](https://github.com/SpoonyAllen/Picoder) project by SpoonyAllen. No Picoder code is used: `vantage-gpio` and the setup screens were written for this port.
