@@ -1,0 +1,25 @@
+name: Publish pi-VAntAGE 0.5
+on:
+  push:
+    branches: [publish-pi-vantage-0.5]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a9389842bcb095e782437b927b63ef73eddb7df1
+          persist-credentials: false
+      - name: Package and publish 0.5
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = a9389842bcb095e782437b927b63ef73eddb7df1
+          git archive --format=zip --prefix=pi-vantage-0.5/ -o pi-vantage-0.5.zip HEAD
+          unzip -tq pi-vantage-0.5.zip
+          sed -n '3,5p' README.md > "$RUNNER_TEMP/notes.md"
+          gh release create v0.5.0 pi-vantage-0.5.zip --target a9389842bcb095e782437b927b63ef73eddb7df1 --latest --title 'pi-VAntAGE 0.5' --notes-file "$RUNNER_TEMP/notes.md"
+          test "$(gh api repos/$GITHUB_REPOSITORY/releases/latest --jq .tag_name)" = v0.5.0
